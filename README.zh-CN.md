@@ -20,6 +20,37 @@ Antigravity 负责跟你沟通、看 diff、跑最终验证，Claude Code 则按
 
 侧栏面板默认跟着当前对话切换。里面能看到正在跑的工人、它在调用哪个工具、思考 token 数、完整的时间线、任务说明和最终结果，还有带 `≈` 标记的实时费用估算以及 5 小时额度和重置时间。你也可以直接在面板里停止工人，或者切换默认思考强度和模型，模型列表直接从 Claude Code 读取。
 
+## 面板截图
+
+下面四张图使用虚构示例项目渲染。面板会自动跟随 Antigravity 的暗色和亮色主题。
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/panel-members.png" alt="成员列表视图" />
+      <br />
+      成员状态、思考 token、实时费用估算与 5 小时额度
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/panel-timeline.png" alt="运行时间线视图" />
+      <br />
+      单次运行的工具调用时间线与用量统计
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/panel-board.png" alt="团队留言板视图" />
+      <br />
+      团队留言板与 #编号 引用
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/panel-settings.png" alt="亮色主题下的设置视图" />
+      <br />
+      亮色主题下的默认思考强度与模型选择
+    </td>
+  </tr>
+</table>
+
 ## 环境要求
 
 需要桌面版 [Antigravity](https://antigravity.google/)、本机已安装并登录好的 [Claude Code](https://code.claude.com/docs) CLI、Python 3.8 及以上版本，以及跑面板用的 Node.js。只有用到 `--worktree` 和 `land` 时才需要 Git。

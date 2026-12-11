@@ -20,6 +20,37 @@ Briefs and reports land on a per-team message board where earlier entries can be
 
 Inside Antigravity, the sidebar panel follows whichever conversation you have open. It displays active workers, the tool each one is calling right now, thinking token counts, full run timelines, briefs and final reports, live cost estimates marked with `≈`, and your 5-hour quota window with its reset time. From the same panel you can stop a running worker or change the default model and reasoning effort.
 
+## Screenshots
+
+Sample views rendered with synthetic project data. The panel picks up Antigravity's dark and light themes automatically.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/panel-members.png" alt="Sidebar panel members view" />
+      <br />
+      Members, live thinking tokens, cost estimate, and quota
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/panel-timeline.png" alt="Sidebar panel run timeline view" />
+      <br />
+      Per-run tool timeline and token breakdown
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/panel-board.png" alt="Sidebar panel message board view" />
+      <br />
+      Team message board with #seq citations
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/panel-settings.png" alt="Sidebar panel settings view in light theme" />
+      <br />
+      Default effort and model picker in light theme
+    </td>
+  </tr>
+</table>
+
 ## Requirements
 
 You need the [Antigravity](https://antigravity.google/) desktop app, a logged-in [Claude Code](https://code.claude.com/docs) CLI that responds to `claude` in a terminal, Python 3.8 or newer, and Node.js for the sidebar panel. Git is only required if you use `--worktree` and `land`.

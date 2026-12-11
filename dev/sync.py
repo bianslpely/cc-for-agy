@@ -14,7 +14,7 @@ sync.py — 开发辅助：在本仓库和 Antigravity 的插件安装目录之�
   python dev/sync.py pull [--dry-run]  安装目录 → 仓库（把在安装目录里直接改过的内容拿回来）
   加 --delete：同时删除目标里有、源里没有的文件（默认不删，只列出来）
 
-只同步插件发布白名单（plugin.json、logo.svg、LICENSE、README*.md、CHANGELOG.md、skills/、sidecars/），
+只同步插件发布白名单（plugin.json、logo.svg、LICENSE、README*.md、CHANGELOG.md、assets/、skills/、sidecars/），
 并跳过其中的缓存与临时文件；.git、.claude、.agy-cc、memory/、docs/、dev/ 等绝不会被同步或删除。
 插件目录的根可用环境变量 AGY_PLUGINS_DIR 覆盖（默认 ~/.gemini/config/plugins）。
 """
@@ -35,7 +35,7 @@ INSTALLED = PLUGINS / "cc-for-agy"
 LEGACY_SKILL = PLUGINS / "user-custom" / "skills" / "claude-code-collab"
 # 白名单：只同步属于插件本体的顶层文件与目录，避免误同步或误删 .claude/worktrees、.env、memory/、docs/、dev/ 等
 INCLUDE_FILES = {"plugin.json", "logo.svg", "LICENSE", "README.md", "README.zh-CN.md", "CHANGELOG.md"}
-INCLUDE_DIRS = {"skills", "sidecars"}
+INCLUDE_DIRS = {"assets", "skills", "sidecars"}
 SKIP_PATTERNS = ["__pycache__", "*.pyc", "*.tmp*", ".DS_Store", "Thumbs.db", "node_modules", ".agy-cc"]
 
 
