@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+
+# Temporary files
+*.tmp*
+.DS_Store
+Thumbs.db
+
+# Collaboration records and dependencies (not source code)
+.agy-cc/
+.claude/
+node_modules/
+
+# Private local notes (kept on disk, not published)
+/memory/
+/docs/

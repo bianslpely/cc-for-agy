@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-labelledby="cc-logo-title">
+  <title id="cc-logo-title">cc-for-agy</title>
+  <defs>
+    <clipPath id="cc-logo-clip"><path d="M48 10 H80 C106 10 118 22 118 48 V80 C118 106 106 118 80 118 H48 C22 118 10 106 10 80 V48 C10 22 22 10 48 10 Z"/></clipPath>
+    <linearGradient id="cc-logo-body" x1="0" y1="46" x2="0" y2="118" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#D97757"/><stop offset="1" stop-color="#C25F40"/></linearGradient>
+  </defs>
+  <g clip-path="url(#cc-logo-clip)">
+    <rect x="10" y="10" width="108" height="31" fill="#2B2E37"/>
+    <rect x="10" y="46" width="108" height="72" fill="url(#cc-logo-body)"/>
+  </g>
+  <circle cx="32" cy="26" r="5.5" fill="#4B83F2"/>
+  <circle cx="47" cy="26" r="5.5" fill="#E25B4F"/>
+  <circle cx="62" cy="26" r="5.5" fill="#EAB43B"/>
+  <circle cx="77" cy="26" r="5.5" fill="#3FA46A"/>
+  <path d="M37 66 L49 77 L37 88" fill="none" stroke="#F4EDE4" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M58 88 H80" fill="none" stroke="#F4EDE4" stroke-width="8" stroke-linecap="round"/>
+</svg>

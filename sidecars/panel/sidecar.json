@@ -1,0 +1,23 @@
+{
+  "command": "node",
+  "args": [
+    "main.mjs"
+  ],
+  "restart_policy": "always",
+  "watch_files": [
+    "main.mjs"
+  ],
+  "display_name": "cc-for-agy",
+  "description": "cc-for-agy：Claude Code 协作面板，实时查看 Antigravity 派出的 Claude Code 工人（cc-for-agy 技能）的状态、留言板、每次运行的思考与工具调用、结果和费用，可调整默认思考强度 / 模型、停止工人。",
+  "has_web_ui": true,
+  "ui_config": {
+    "display_name": "cc-for-agy",
+    "views": [
+      {
+        "path": "/",
+        "entrypoint": "SIDECAR_UI_ENTRYPOINT_AUX_PANE",
+        "title": "cc-for-agy"
+      }
+    ]
+  }
+}

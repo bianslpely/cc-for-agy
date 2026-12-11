@@ -1,0 +1,18 @@
+{
+  "name": "cc-for-agy",
+  "displayName": "cc-for-agy",
+  "version": "1.2.0",
+  "description": "Let Antigravity orchestrate your local Claude Code CLI as named, resumable headless workers (claude -p) with a shared message board, author/reviewer/advisor roles and git-worktree landing, plus a live sidebar panel that shows each worker's status, timeline, cost and quota.",
+  "author": {
+    "name": "ianXie",
+    "url": "https://github.com/bianslpely"
+  },
+  "homepage": "https://github.com/bianslpely/cc-for-agy",
+  "repository": "https://github.com/bianslpely/cc-for-agy",
+  "logo": "logo.svg",
+  "suggestedPrompts": [
+    "Use cc-for-agy to have a Claude Code worker implement this change, then verify its diff and tests yourself before reporting back.",
+    "Ask a Claude Code reviewer (read-only) to cross-review the uncommitted changes in this repo and list issues by severity with file:line.",
+    "Bring in Claude Code as an advisor for a second opinion on this architecture: brainstorm 2-3 options with trade-offs and challenge my assumptions."
+  ]
+}

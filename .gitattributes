@@ -1,0 +1,2 @@
+# All text files use LF line endings, both in Git and in the working tree
+* text=auto eol=lf
