@@ -1,7 +1,7 @@
 {
   "name": "cc-for-agy",
   "displayName": "cc-for-agy",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Let Antigravity orchestrate your local Claude Code CLI as named, resumable headless workers (claude -p) with a shared message board, author/reviewer/advisor roles and git-worktree landing, plus a live sidebar panel that shows each worker's status, timeline, cost and quota.",
   "author": {
     "name": "ianXie",

@@ -11,6 +11,8 @@
   'use strict';
 
   const MD = window.CCMarkdown;
+  const I18N = window.CCI18n;
+  const tr = I18N.t;
   const esc = MD.escape;
   const inl = (t) => MD.inline(t || ''); // 行内 Markdown（先转义再渲染）
   // 宿主里页面可能是 blob: 文档，location.search 为空，查询串由宿主注入到这个全局变量
@@ -47,24 +49,27 @@
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(iso || '');
     return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) : null;
   }
-  function dayLabel(d) {
-    if (!d) return '更早';
-    const t = new Date(); t.setHours(0, 0, 0, 0);
+  const monthDay = (d) => tr('date.md', { m: d.getMonth() + 1, d: d.getDate() });
+  function dayDiff(d) {
+    const a = new Date(); a.setHours(0, 0, 0, 0);
     const x = new Date(d); x.setHours(0, 0, 0, 0);
-    const diff = Math.round((t - x) / 86400000);
-    if (diff === 0) return '今天';
-    if (diff === 1) return '昨天';
-    return `${d.getMonth() + 1}月${d.getDate()}日`;
+    return Math.round((a - x) / 86400000);
+  }
+  function dayLabel(d) {
+    if (!d) return tr('day.earlier');
+    const diff = dayDiff(d);
+    if (diff === 0) return tr('day.today');
+    if (diff === 1) return tr('day.yesterday');
+    return monthDay(d);
   }
   function shortTime(iso) {
     const d = parseLocal(iso);
     if (!d) return '';
     const hm = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-    const lbl = dayLabel(d);
-    return lbl === '今天' ? hm : `${lbl} ${hm}`;
+    return dayDiff(d) === 0 ? hm : `${dayLabel(d)} ${hm}`;
   }
   function prettyModel(m) {
-    if (!m) return '默认模型';
+    if (!m) return tr('model.default');
     const x = /^claude-([a-z]+)-(\d+)-(\d+)(.*)$/i.exec(m);
     if (x) return `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}.${x[3]}${x[4] ? x[4].replace(/\[1m\]/i, ' 1M') : ''}`;
     return m.length <= 12 ? m[0].toUpperCase() + m.slice(1) : m;
@@ -77,14 +82,14 @@
     const a = new Date(d); a.setHours(0, 0, 0, 0);
     const b = new Date(); b.setHours(0, 0, 0, 0);
     const diff = Math.round((a - b) / 86400000);
-    return diff === 0 ? hm : diff === 1 ? `明天 ${hm}` : `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+    return diff === 0 ? hm : diff === 1 ? `${tr('day.tomorrow')} ${hm}` : `${monthDay(d)} ${hm}`;
   }
   function fmtLeft(sec) {
     if (!(sec > 0)) return '';
     const m = Math.round(sec / 60);
-    if (m < 60) return `${m} 分钟`;
+    if (m < 60) return tr('left.min', { n: m });
     const h = Math.floor(m / 60);
-    return h < 48 ? `${h} 小时${m % 60 ? ` ${m % 60} 分` : ''}` : `${Math.round(h / 24)} 天`;
+    return h < 48 ? (m % 60 ? tr('left.hm', { h, m: m % 60 }) : tr('left.h', { h })) : tr('left.d', { n: Math.round(h / 24) });
   }
   /** 模型名：优先用 Claude Code 给的显示名（Opus 5.5），否则从模型 id 推一个 */
   function modelName(v) {
@@ -116,41 +121,38 @@
       </div>`;
   }
 
-  const ROLE = { author: ['实现者', 'pen'], reviewer: ['审查者', 'review'], researcher: ['调研者', 'search'], advisor: ['顾问', 'bulb'] };
-  const MODE = { auto: '自动', edit: '可改文件', read: '只读', full: '完全放开' };
-  const STATE = { starting: '启动中', running: '运行中', failed: '失败', stopped: '已停止', timeout: '超时', crashed: '已中断', retired: '已退役' };
+  // 文字都在 i18n.js 的词典里（role.* / mode.* / state.* / flag.* / effort.* / runState.*），这里只留图标和样式
+  const ROLE = { author: 'pen', reviewer: 'review', researcher: 'search', advisor: 'bulb' };
+  const MODE = new Set(['auto', 'edit', 'read', 'full']);
+  const STATE = new Set(['starting', 'running', 'failed', 'stopped', 'timeout', 'crashed', 'retired']);
   // 只有需要注意的汇报才显示；done 是常态，不标注
-  const FLAG = { checkpoint: ['阶段汇报', 'warn'], blocked: ['等待决定', 'warn'], failed: ['失败', 'bad'], crashed: ['中断', 'bad'], timeout: ['超时', 'bad'], stopped: ['已停止', ''] };
-  const EFFORTS = [
-    ['low', '最快、最省额度，适合机械性的小改动。'],
-    ['medium', '速度与质量平衡。'],
-    ['high', '推荐默认，大多数任务都够用。'],
-    ['xhigh', '更深入的推理，速度更慢、消耗更多。'],
-    ['max', '最强推理，最慢也最贵，留给真正的难题。'],
-  ];
-  const RUN_STATES = [['', '全部状态'], ['running', '运行中'], ['finished', '已完成'], ['bad', '失败 / 中断'], ['stopped', '已停止']];
-  const roleLabel = (r) => (own(ROLE, r) ? ROLE[r][0] : r || '');
-  const modeLabel = (m) => own(MODE, m) || m || '';
+  const FLAG = { checkpoint: 'warn', blocked: 'warn', failed: 'bad', crashed: 'bad', timeout: 'bad', stopped: '' };
+  const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const RUN_STATES = ['', 'running', 'finished', 'bad', 'stopped'];
+  const runStateLabel = (v) => tr(`runState.${v || 'all'}`);
+  const stateLabel = (s) => (STATE.has(s) ? tr(`state.${s}`) : s || '');
+  const roleLabel = (r) => (own(ROLE, r) ? tr(`role.${r}`) : r || '');
+  const modeLabel = (m) => (MODE.has(m) ? tr(`mode.${m}`) : m || '');
   const POST_TAGS = new Set(['done', 'finished', 'checkpoint', 'blocked', 'failed', 'crashed', 'timeout', 'stopped', 'land']); // ccb.py 会写的标签
-  const agentName = (a) => (a === 'coordinator' ? '协调者' : a === 'all' ? '全体' : a);
+  const agentName = (a) => (a === 'coordinator' ? tr('agent.coordinator') : a === 'all' ? tr('agent.all') : a);
 
   function avatar(name, role, state, cls = '') {
-    if (name === 'coordinator') return `<span class="avatar coord ${cls}" title="协调者 · Antigravity">${ic('orbit')}</span>`;
+    if (name === 'coordinator') return `<span class="avatar coord ${cls}" title="${esc(tr('avatar.coord'))}">${ic('orbit')}</span>`;
     const tone = RUNNING.has(state) ? ' live' : BAD.has(state) ? ' bad' : '';
-    return `<span class="avatar${tone} ${cls}" title="${esc(name)}">${ic(own(ROLE, role) ? ROLE[role][1] : 'user')}</span>`;
+    return `<span class="avatar${tone} ${cls}" title="${esc(name)}">${ic(own(ROLE, role) || 'user')}</span>`;
   }
   /** 状态文字：正常（空闲 / 已完成）返回空串，只有运行中和异常才显示 */
   function stateText(state, since) {
     if (RUNNING.has(state)) {
-      return `<span class="state live"><span class="pulse"></span>${since ? `<span data-since="${since}">${fmtDur(nowS() - since)}</span>` : esc(STATE[state])}</span>`;
+      return `<span class="state live"><span class="pulse"></span>${since ? `<span data-since="${since}">${fmtDur(nowS() - since)}</span>` : esc(stateLabel(state))}</span>`;
     }
-    if (BAD.has(state)) return `<span class="state bad">${esc(STATE[state])}</span>`;
-    if (state === 'stopped' || state === 'retired') return `<span class="state">${esc(STATE[state])}</span>`;
+    if (BAD.has(state)) return `<span class="state bad">${esc(stateLabel(state))}</span>`;
+    if (state === 'stopped' || state === 'retired') return `<span class="state">${esc(stateLabel(state))}</span>`;
     return '';
   }
   function flagText(report, cls = 'p-flag') {
     const f = own(FLAG, report);
-    return f ? `<span class="${cls} ${f[1]}">${f[0]}</span>` : '';
+    return f !== undefined ? `<span class="${cls} ${f}">${esc(tr(`flag.${report}`))}</span>` : '';
   }
 
   function toolIcon(name) {
@@ -177,7 +179,7 @@
       case 'Glob': return [i.pattern || '', `${i.pattern || ''} ${i.path || ''}`];
       case 'WebSearch': return [i.query || '', i.query || ''];
       case 'WebFetch': return [String(i.url || '').replace(/^https?:\/\//, ''), i.url || ''];
-      case 'TodoWrite': return [`${(i.todos || []).length} 项待办`, ''];
+      case 'TodoWrite': return [tr('tool.todos', { n: (i.todos || []).length }), ''];
       case 'Task': case 'Agent': return [i.description || first(i.prompt), i.prompt || ''];
       default: {
         const v = Object.values(i).find((x) => typeof x === 'string');
@@ -217,7 +219,7 @@
   function openFile(uri) {
     if (!uri) return;
     if (canOpenFiles()) sc().ui.toggleAuxPane({ tabType: 'fileView', uri });
-    else toast('在 Antigravity 里打开面板时才能直接打开文件');
+    else toast(tr('toast.openInHost'));
   }
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch { /* 沙箱可能禁止，退回旧方法 */ }
@@ -394,7 +396,15 @@
     requestAnimationFrame(() => { rafPending = false; renderNow(); });
   }
   const scratch = document.createElement('div');
+  /** 当前保存的界面语言偏好：'auto' | 'zh-CN' | 'en' */
+  const langPref = () => { const c = (S.snap && S.snap.config) || S.cfg || {}; return c.lang === 'zh-CN' || c.lang === 'en' ? c.lang : 'auto'; };
+  /** URL 参数 > 已保存的偏好 > 系统语言；同步到 <html lang> */
+  function applyLang() {
+    const pref = langPref();
+    return I18N.setLang(I18N.resolveLang(pref === 'auto' ? null : pref, I18N.urlOverride()));
+  }
   function renderNow() {
+    applyLang();
     scratch.innerHTML = renderApp();
     morphChildren(appEl, scratch);
     afterRender();
@@ -415,7 +425,7 @@
     tick();
     fitMenu();
     const n = S.snap && S.snap.running ? S.snap.running.length : 0;
-    try { sc() && sc().ui && sc().ui.setTabTitle && sc().ui.setTabTitle(n ? `cc-for-agy · ${n} 运行中` : null); } catch { /* 旧宿主 */ }
+    try { sc() && sc().ui && sc().ui.setTabTitle && sc().ui.setTabTitle(n ? tr('tabTitle.running', { n }) : null); } catch { /* 旧宿主 */ }
   }
   /** 展开的菜单超出窗口左右边缘时往里挪 */
   // 只在菜单刚展开时量一次，结果记在 S.menuFit 里随 HTML 一起渲染，轮询重绘时不会跳动
@@ -555,7 +565,7 @@
     if (b.js && b.js !== S.build.js) S.stale = true;
     S.build = b;
   }
-  const staleBtn = () => (S.stale ? '<button class="stale" data-key="stale" data-action="reload" title="面板代码已更新，点击重新载入">已更新 · 刷新</button>' : '');
+  const staleBtn = () => (S.stale ? `<button class="stale" data-key="stale" data-action="reload" title="${esc(tr('stale.title'))}">${esc(tr('stale.btn'))}</button>` : '');
 
   async function loadBoard() {
     const t = curTeam();
@@ -656,30 +666,30 @@
   /** 顶部「项目 / 团队」菜单：第一项是跟随当前对话，下面是团队和项目 */
   function wherePicker(projName, teams) {
     const fi = S.followInfo;
-    const why = fi && fi.by === 'conversation' ? '这个对话派出的工人' : fi && fi.by === 'workspace' ? '当前工作区最近的团队' : '最近活动的团队';
+    const why = tr(fi && fi.by === 'conversation' ? 'where.why.conversation' : fi && fi.by === 'workspace' ? 'where.why.workspace' : 'where.why.recent');
     const items = [{
-      value: '@follow', label: '跟随当前对话', icon: 'orbit', selected: S.follow,
-      sub: fi && fi.project ? `${why} · ${baseName(fi.project)}${fi.team ? ` / ${fi.team}` : ''}` : '还没有协作记录',
+      value: '@follow', label: tr('where.follow'), icon: 'orbit', selected: S.follow,
+      sub: fi && fi.project ? `${why} · ${baseName(fi.project)}${fi.team ? ` / ${fi.team}` : ''}` : tr('where.noRecords'),
     }];
     if (teams.length) {
-      items.push({ sep: true }, { section: '团队' });
+      items.push({ sep: true }, { section: tr('where.teams') });
       const latest = (t) => (t.runs[0] && t.runs[0].runId) || '';
       for (const t of [...teams].sort((a, b) => latest(b).localeCompare(latest(a)))) {
         const n = t.workers.filter((w) => w.current).length;
         items.push({ value: `t:${t.name}`, label: t.name, current: t.name === S.team, selected: !S.follow && t.name === S.team,
-          sub: `${t.workers.length} 名工人${n ? ` · ${n} 运行中` : ''}` });
+          sub: `${tr('where.workers', { n: t.workers.length })}${n ? ` · ${tr('where.running', { n })}` : ''}` });
       }
     }
     const projs = S.projects.filter((p) => p.hasData || samePath(p.path, S.project));
     if (projs.length > 1) {
-      items.push({ sep: true }, { section: '项目' });
+      items.push({ sep: true }, { section: tr('where.projects') });
       for (const p of projs) {
         items.push({ value: `p:${p.path}`, label: p.name, title: p.path, current: samePath(p.path, S.project), selected: !S.follow && samePath(p.path, S.project),
-          sub: `${p.path}${p.running ? ` · ${p.running} 运行中` : ''}` });
+          sub: `${p.path}${p.running ? ` · ${tr('where.running', { n: p.running })}` : ''}` });
       }
     }
     const trig = `<span class="ellipsis">${esc(projName)}${S.team ? `<span class="dd-sep">/</span>${esc(S.team)}` : ''}</span>`;
-    return dropdown('where', trig, items, { cls: 'where', label: '切换项目和团队', title: `${S.follow ? '跟随当前对话\n' : ''}${S.project}` });
+    return dropdown('where', trig, items, { cls: 'where', label: tr('where.label'), title: `${S.follow ? `${tr('where.follow')}\n` : ''}${S.project}` });
   }
 
   /** 额度：5 小时窗口的用量和重置时间；本周用量放在提示里；点击重新查询 */
@@ -690,14 +700,17 @@
     const passed = !!(s && s.resetsTs && s.resetsTs <= now);
     const pct = s && s.pct != null && !passed ? Math.round(s.pct) : null;
     const tip = [];
-    if (s) tip.push(passed ? '5 小时窗口已经重置，正在重新查询' : `5 小时窗口已用 ${pct}%${s.resetsTs ? `，${fmtReset(s.resetsTs)} 重置（还有 ${fmtLeft(s.resetsTs - now)}）` : ''}`);
-    for (const w of q.weeks || []) tip.push(`本周${w.label ? `（${w.label}）` : ''}已用 ${Math.round(w.pct)}%${w.resetsTs ? `，${fmtReset(w.resetsTs)} 重置` : ''}`);
+    if (s) tip.push(passed ? tr('quota.passed') : `${tr('quota.session', { pct })}${s.resetsTs ? tr('quota.sessionReset', { when: fmtReset(s.resetsTs), left: fmtLeft(s.resetsTs - now) }) : ''}`);
+    for (const w of q.weeks || []) {
+      const pctW = Math.round(w.pct);
+      tip.push(`${w.label ? tr('quota.weekLabel', { label: w.label, pct: pctW }) : tr('quota.week', { pct: pctW })}${w.resetsTs ? tr('quota.weekReset', { when: fmtReset(w.resetsTs) }) : ''}`);
+    }
     const upd = Math.max(Number(q.fetchedTs) || 0, s && s.source === 'run' ? Number(s.ts) || 0 : 0);
-    tip.push(q.refreshing ? '正在向 Claude Code 查询…' : `${upd ? `${clock(upd).slice(0, 5)} 更新 · ` : ''}点击重新查询`);
-    if (q.error && !q.refreshing) tip.push(`上次查询失败：${q.error}`);
+    tip.push(q.refreshing ? tr('quota.refreshing') : `${upd ? tr('quota.updated', { t: clock(upd).slice(0, 5) }) : ''}${tr('quota.click')}`);
+    if (q.error && !q.refreshing) tip.push(tr('quota.error', { e: q.error }));
     const cls = pct == null ? '' : pct >= 95 ? 'is-bad' : pct >= 80 ? 'is-warn' : '';
-    const reset = s && s.resetsTs && !passed ? `<span class="q-reset">${esc(fmtReset(s.resetsTs))} 重置</span>` : '';
-    return `<button class="q ${cls}${q.refreshing ? ' is-busy' : ''}" data-action="quota" title="${esc(tip.join('\n'))}">额度<b>${pct == null ? '—' : `${pct}%`}</b>${reset}</button>`;
+    const reset = s && s.resetsTs && !passed ? `<span class="q-reset">${esc(tr('quota.reset', { t: fmtReset(s.resetsTs) }))}</span>` : '';
+    return `<button class="q ${cls}${q.refreshing ? ' is-busy' : ''}" data-action="quota" title="${esc(tip.join('\n'))}">${esc(tr('quota.label'))}<b>${pct == null ? '—' : `${pct}%`}</b>${reset}</button>`;
   }
 
   function renderTop() {
@@ -706,10 +719,10 @@
     const running = snap && snap.running ? snap.running.length : 0;
     const maxP = (snap && snap.maxParallel) || 3;
     const proj = S.projects.find((p) => samePath(p.path, S.project));
-    const projName = (snap && snap.projectName) || (proj && proj.name) || baseName(S.project) || '未选择项目';
+    const projName = (snap && snap.projectName) || (proj && proj.name) || baseName(S.project) || tr('top.noProject');
     const teams = (snap && snap.teams) || [];
     const liveCls = S.conn === 'live' ? 'on' : S.conn === 'error' ? 'err' : '';
-    const liveTip = S.conn === 'live' ? '实时更新中' : S.conn === 'error' ? '连接中断' : '连接中';
+    const liveTip = tr(S.conn === 'live' ? 'conn.live' : S.conn === 'error' ? 'conn.error' : 'conn.wait');
 
     let stats = '';
     if (snap && !snap.empty && team) {
@@ -718,14 +731,14 @@
       const cfg = snap.config || S.cfg || {};
       stats = `
         <div class="stats">
-          <span class="${running ? 'is-live' : ''}">运行中<b>${running}/${maxP}</b></span>
-          <span title="${esc(`这个团队的累计费用（按 API 单价折算）${estimating ? '。运行中的部分按会话记录实时估算，结束后以 Claude Code 的结算为准' : ''}`)}">费用<b>${estimating ? '≈' : ''}${fmtCost(cost)}</b></span>
+          <span class="${running ? 'is-live' : ''}">${esc(tr('stats.running'))}<b>${running}/${maxP}</b></span>
+          <span title="${esc(`${tr('stats.costTip')}${estimating ? tr('stats.costTipLive') : ''}`)}">${esc(tr('stats.cost'))}<b>${estimating ? '≈' : ''}${fmtCost(cost)}</b></span>
           ${quotaStat(snap.quota)}
-          <button data-action="tab" data-tab="settings" title="修改默认思考强度和模型">强度<b class="mono">${esc(cfg.effort || 'high')}</b>${cfg.model ? `<b>${esc(modelName(cfg.model))}</b>` : ''}</button>
+          <button data-action="tab" data-tab="settings" title="${esc(tr('stats.effortTip'))}">${esc(tr('stats.effort'))}<b class="mono">${esc(cfg.effort || 'high')}</b>${cfg.model ? `<b>${esc(modelName(cfg.model))}</b>` : ''}</button>
         </div>`;
     }
-    const tabs = [['members', '成员', running > 0], ['board', '留言板', false], ['runs', '运行记录', false], ['settings', '设置', false]]
-      .map(([id, label, pip]) => `<button class="tab" role="tab" data-action="tab" data-tab="${id}" aria-selected="${S.tab === id}">${label}${pip ? '<span class="pip" title="有工人在运行"></span>' : ''}</button>`).join('');
+    const tabs = [['members', running > 0], ['board', false], ['runs', false], ['settings', false]]
+      .map(([id, pip]) => `<button class="tab" role="tab" data-action="tab" data-tab="${id}" aria-selected="${S.tab === id}">${esc(tr(`tab.${id}`))}${pip ? `<span class="pip" title="${esc(tr('tab.pip'))}"></span>` : ''}</button>`).join('');
 
     return `
       <header class="top" data-key="top">
@@ -738,12 +751,12 @@
         </div>
         ${stats}
       </header>
-      <nav class="tabbar" data-key="tabbar"><div class="tabs" role="tablist" aria-label="面板">${tabs}</div></nav>`;
+      <nav class="tabbar" data-key="tabbar"><div class="tabs" role="tablist" aria-label="${esc(tr('tab.aria'))}">${tabs}</div></nav>`;
   }
 
   function renderView() {
     if (S.tab === 'settings') return `<main class="view" data-key="v-settings">${renderSettings()}</main>`;
-    if (!S.snap) return `<main class="view" data-key="v-loading"><div class="empty-mini">正在读取…</div></main>`;
+    if (!S.snap) return `<main class="view" data-key="v-loading"><div class="empty-mini">${esc(tr('loading'))}</div></main>`;
     if (S.snap.empty || !curTeam()) return `<main class="view" data-key="v-empty">${renderEmpty()}</main>`;
     if (S.tab === 'board') return renderBoard();
     if (S.tab === 'runs') return `<main class="view" data-key="v-runs">${renderRuns()}</main>`;
@@ -755,15 +768,15 @@
     return `
       <div class="empty">
         ${logo()}
-        <h2>还没有协作记录</h2>
-        <p>让 Antigravity 用 <code>cc-for-agy</code> 技能派出 Claude Code，这里会实时显示它们在做什么。</p>
+        <h2>${esc(tr('empty.title'))}</h2>
+        <p>${tr('empty.desc')}</p>
         ${others.length ? `
           <div class="proj-list">
-            <div class="day">最近的项目</div>
+            <div class="day">${esc(tr('empty.recent'))}</div>
             ${others.map((p) => `
               <button class="proj" data-action="project" data-path="${esc(p.path)}" data-key="proj:${esc(p.path)}">
                 ${ic('folder', 'sm')}
-                <span class="grow"><div class="proj-name">${esc(p.name)}${p.running ? ` <span class="state live">${p.running} 运行中</span>` : ''}</div><div class="proj-path">${esc(p.path)}</div></span>
+                <span class="grow"><div class="proj-name">${esc(p.name)}${p.running ? ` <span class="state live">${esc(tr('where.running', { n: p.running }))}</span>` : ''}</div><div class="proj-path">${esc(p.path)}</div></span>
                 ${ic('chev', 'sm')}
               </button>`).join('')}
           </div>` : ''}
@@ -773,22 +786,22 @@
   // ───────────────────────────── 渲染：成员 ─────────────────────────────
 
   function activityHtml(cur) {
-    if (cur.thinkingTokens > 0) return `${ic('spark', 'sm')}<span class="shimmer ellipsis">思考中 · 约 ${fmtTok(cur.thinkingTokens)} tokens</span>`;
+    if (cur.thinkingTokens > 0) return `${ic('spark', 'sm')}<span class="shimmer ellipsis">${esc(tr('act.thinking', { tok: fmtTok(cur.thinkingTokens) }))}</span>`;
     const a = cur.activity;
-    if (!a) return `${ic('spark', 'sm')}<span class="shimmer ellipsis">正在启动…</span>`;
+    if (!a) return `${ic('spark', 'sm')}<span class="shimmer ellipsis">${esc(tr('act.starting'))}</span>`;
     if (a.kind === 'tool') {
       const m = /^(\S+)\s+(.*)$/.exec(a.text) || [null, a.text, ''];
       const arg = /^[A-Za-z]:\\|^\//.test(m[2]) ? baseName(m[2]) : m[2];
       return `${ic(toolIcon(m[1]), 'sm')}<span class="ellipsis shimmer" title="${esc(a.text)}"><b>${esc(m[1])}</b>&nbsp;&nbsp;${esc(arg)}</span>`;
     }
-    const label = { init: '会话已建立', start: '正在启动', result: '正在收尾', retry: 'API 重试中', limit: '触发额度限制', toolerr: '工具报错', stop: '正在停止' }[a.kind];
-    const text = a.kind === 'say' ? a.text : label ? label + (a.kind === 'toolerr' ? `：${a.text}` : '') : a.text;
+    const label = ['init', 'start', 'result', 'retry', 'limit', 'toolerr', 'stop'].includes(a.kind) ? tr(`act.${a.kind}`) : null;
+    const text = a.kind === 'say' ? a.text : label ? label + (a.kind === 'toolerr' ? `${tr('colon')}${a.text}` : '') : a.text;
     return `${ic(a.kind === 'say' ? 'chat' : 'spark', 'sm')}<span class="ellipsis shimmer" title="${esc(a.text)}">${esc(text)}</span>`;
   }
 
   function renderMembers() {
     const team = curTeam();
-    if (!team.workers.length) return '<div class="empty-mini">这个团队还没有工人</div>';
+    if (!team.workers.length) return `<div class="empty-mini">${esc(tr('member.none'))}</div>`;
     return team.workers.map((w) => {
       const key = `w:${team.name}:${w.name}`;
       const isRun = !!w.current;
@@ -798,8 +811,9 @@
       const right = isRun ? stateText(st, run && run.createdTs) : (stateText(st) || (lastRun ? `<span class="w-time">${esc(shortTime(lastRun.endedAt || lastRun.createdAt))}</span>` : ''));
       const line = isRun
         ? `<div class="w-line activity">${activityHtml(w.current)}</div>`
-        : (lastRun && lastRun.summary ? `<div class="w-line">${flagText(w.lastReport)}${own(FLAG, w.lastReport) ? ' ' : ''}${inl(lastRun.summary)}</div>` : '');
-      const meta = [prettyModel(w.model), w.effort, w.totalCostUsd > 0 ? `${isRun ? '≈' : ''}${fmtCost(w.totalCostUsd)}` : ''].filter(Boolean).map(esc).join(' · ');
+        : (lastRun && lastRun.summary ? `<div class="w-line">${flagText(w.lastReport)}${own(FLAG, w.lastReport) !== undefined ? ' ' : ''}${inl(lastRun.summary)}</div>` : '');
+      const meta = [prettyModel(w.model), w.effort, w.totalCostUsd > 0 ? `${isRun ? '≈' : ''}${fmtCost(w.totalCostUsd)}` : '',
+        w.worktree && !w.landed ? tr('member.worktree', { name: w.worktree }) : ''].filter(Boolean).map(esc).join(' · ');
       const confirm = S.confirmStop === key;
       return `
         <article class="worker" data-key="${esc(key)}" data-action="open-run" data-team="${esc(team.name)}" data-run="${esc((run && run.runId) || w.lastRun || '')}" tabindex="0" aria-label="${esc(w.name)}">
@@ -810,8 +824,8 @@
             <div class="w-meta">${meta}</div>
           </div>
           <div class="w-actions${confirm || isRun ? ' pinned' : ''}">
-            <button class="icon-btn" data-action="message" data-name="${esc(w.name)}" title="给协调者留言，提到 ${esc(w.name)}">${ic('msg', 'sm')}</button>
-            ${isRun ? `<button class="icon-btn danger${confirm ? ' confirm' : ''}" data-action="stop" data-key="${esc(key)}" data-team="${esc(team.name)}" data-name="${esc(w.name)}" title="停止（会话保留，可续接）">${ic('stop', 'sm')}${confirm ? '确认停止' : ''}</button>` : ''}
+            <button class="icon-btn" data-action="message" data-name="${esc(w.name)}" title="${esc(tr('member.message', { name: w.name }))}">${ic('msg', 'sm')}</button>
+            ${isRun ? `<button class="icon-btn danger${confirm ? ' confirm' : ''}" data-action="stop" data-key="${esc(key)}" data-team="${esc(team.name)}" data-name="${esc(w.name)}" title="${esc(tr('member.stopTip'))}">${ic('stop', 'sm')}${confirm ? esc(tr('member.confirmStop')) : ''}</button>` : ''}
           </div>
         </article>`;
     }).join('');
@@ -877,14 +891,14 @@
             ${cont ? '' : `
             <div class="p-head">
               <span class="p-name">${esc(agentName(p.agent))}</span>
-              ${recips.length ? `<span class="p-to">→ ${recips.map((r) => esc(agentName(r))).join('、')}</span>` : ''}
+              ${recips.length ? `<span class="p-to">→ ${recips.map((r) => esc(agentName(r))).join(esc(tr('list.sep')))}</span>` : ''}
               ${flagText(sp.tag)}
-              <span class="p-meta"><button data-action="copy" data-text="#${p.seq}" title="复制引用编号">#${p.seq}</button><span>${esc(shortTime(p.time))}</span></span>
+              <span class="p-meta"><button data-action="copy" data-text="#${p.seq}" title="${esc(tr('board.copyRef'))}">#${p.seq}</button><span>${esc(shortTime(p.time))}</span></span>
             </div>`}
             <div class="p-text${long && !expanded ? ' clamp' : ''}">${md(sp.body || ' ', `post:${S.board.key}:${p.seq}`)}</div>
             ${long || sp.runId ? `<div class="p-foot">
-              ${long ? `<button class="link" data-action="more" data-seq="${p.seq}">${expanded ? '收起' : '展开'}</button>` : ''}
-              ${sp.runId ? `<button class="link" data-action="open-run" data-team="${esc(team.name)}" data-run="${esc(sp.runId)}">查看运行${ic('chev', 'xs')}</button>` : ''}
+              ${long ? `<button class="link" data-action="more" data-seq="${p.seq}">${esc(tr(expanded ? 'board.less' : 'board.more'))}</button>` : ''}
+              ${sp.runId ? `<button class="link" data-action="open-run" data-team="${esc(team.name)}" data-run="${esc(sp.runId)}">${esc(tr('board.viewRun'))}${ic('chev', 'xs')}</button>` : ''}
             </div>` : ''}
           </div>
         </div>`;
@@ -894,18 +908,18 @@
     return `
       <main class="view" data-key="v-board">
         <div class="board-tools">
-          <label class="field">${ic('search', 'sm')}<input data-keep data-input="board-q" placeholder="搜索" value="${esc(S.boardQ)}"></label>
-          ${agents.length > 1 ? dropdown('board-agent', `<span class="ellipsis">${esc(S.boardAgent ? agentName(S.boardAgent) : '全部')}</span>`,
-            [{ value: '', label: '全部', selected: !S.boardAgent }, { sep: true }, ...agents.map((a) => ({ value: a, label: agentName(a), selected: a === S.boardAgent }))],
-            { cls: 'chip-dd end', label: '按发送者筛选' }) : ''}
+          <label class="field">${ic('search', 'sm')}<input data-keep data-input="board-q" placeholder="${esc(tr('board.search'))}" value="${esc(S.boardQ)}"></label>
+          ${agents.length > 1 ? dropdown('board-agent', `<span class="ellipsis">${esc(S.boardAgent ? agentName(S.boardAgent) : tr('board.all'))}</span>`,
+            [{ value: '', label: tr('board.all'), selected: !S.boardAgent }, { sep: true }, ...agents.map((a) => ({ value: a, label: agentName(a), selected: a === S.boardAgent }))],
+            { cls: 'chip-dd end', label: tr('board.filter') }) : ''}
         </div>
-        ${hidden ? `<div class="p-foot" data-key="earlier" style="justify-content:center;margin:6px 0"><button class="link" data-action="earlier">显示更早的 ${hidden} 条</button></div>` : ''}
-        <div class="posts">${items || `<div class="empty-mini">${S.board.loaded ? (q || S.boardAgent ? '没有符合条件的留言' : '还没有留言') : '正在读取…'}</div>`}</div>
-        ${S.newPosts ? `<button class="jump" data-key="jump" data-action="jump">${ic('down', 'sm')}${S.newPosts} 条新留言</button>` : ''}
+        ${hidden ? `<div class="p-foot" data-key="earlier" style="justify-content:center;margin:6px 0"><button class="link" data-action="earlier">${esc(tr('board.earlier', { n: hidden }))}</button></div>` : ''}
+        <div class="posts">${items || `<div class="empty-mini">${esc(tr(S.board.loaded ? (q || S.boardAgent ? 'board.noMatch' : 'board.none') : 'loading'))}</div>`}</div>
+        ${S.newPosts ? `<button class="jump" data-key="jump" data-action="jump">${ic('down', 'sm')}${esc(tr('board.new', { n: S.newPosts }))}</button>` : ''}
         <div class="composer-wrap" data-key="composer">
           <div class="composer">
-            <textarea data-keep data-input="composer" rows="1" placeholder="${canSend ? '给协调者留言，Ctrl+Enter 发送' : '在 Antigravity 里打开面板后可以给协调者留言'}"${canSend ? '' : ' disabled'}>${esc(S.composer)}</textarea>
-            <button class="send" data-action="send" title="发送"${canSend && S.composer.trim() && !S.sending ? '' : ' disabled'}>${ic('send', 'sm')}</button>
+            <textarea data-keep data-input="composer" rows="1" placeholder="${esc(tr(canSend ? 'board.placeholder' : 'board.placeholderOff'))}"${canSend ? '' : ' disabled'}>${esc(S.composer)}</textarea>
+            <button class="send" data-action="send" title="${esc(tr('board.send'))}"${canSend && S.composer.trim() && !S.sending ? '' : ' disabled'}>${ic('send', 'sm')}</button>
           </div>
         </div>
       </main>`;
@@ -935,10 +949,10 @@
           <div class="r-main">
             <div class="r-head">
               <span class="r-name">${esc(r.name)}</span>
-              ${r.kind === 'send' ? '<span class="r-kind">追问</span>' : ''}
+              ${r.kind === 'send' ? `<span class="r-kind">${esc(tr('runs.followup'))}</span>` : ''}
               ${isRun ? stateText(r.state) : (stateText(r.state) || flagText(r.reportStatus, 'state'))}
             </div>
-            <div class="r-sum">${inl(r.summary || r.error || (isRun ? '正在工作…' : '没有摘要'))}</div>
+            <div class="r-sum">${inl(r.summary || r.error || tr(isRun ? 'runs.working' : 'runs.noSummary'))}</div>
           </div>
           <div class="r-side">
             <div><b${isRun ? ` data-since="${r.createdTs}"` : ''}>${isRun ? fmtDur(nowS() - r.createdTs) : fmtDur(r.elapsedS)}</b></div>
@@ -949,15 +963,15 @@
     }
     return `
       <div class="filters">
-        ${names.length > 1 ? dropdown('runs-name', `<span class="ellipsis">${esc(S.runsName || '全部工人')}</span>`,
-          [{ value: '', label: '全部工人', selected: !S.runsName }, { sep: true }, ...names.map((n) => ({ value: n, label: n, selected: n === S.runsName }))],
-          { cls: 'chip-dd', label: '按工人筛选' }) : ''}
-        ${dropdown('runs-state', `<span class="ellipsis">${esc((RUN_STATES.find(([v]) => v === S.runsState) || RUN_STATES[0])[1])}</span>`,
-          RUN_STATES.map(([v, l], i) => (i === 1 ? [{ sep: true }] : []).concat({ value: v, label: l, selected: v === S.runsState })).flat(),
-          { cls: 'chip-dd', label: '按状态筛选' })}
-        <span class="total num">${runs.length} 次 · ${fmtCost(total)}</span>
+        ${names.length > 1 ? dropdown('runs-name', `<span class="ellipsis">${esc(S.runsName || tr('runs.allWorkers'))}</span>`,
+          [{ value: '', label: tr('runs.allWorkers'), selected: !S.runsName }, { sep: true }, ...names.map((n) => ({ value: n, label: n, selected: n === S.runsName }))],
+          { cls: 'chip-dd', label: tr('runs.byWorker') }) : ''}
+        ${dropdown('runs-state', `<span class="ellipsis">${esc(runStateLabel(RUN_STATES.includes(S.runsState) ? S.runsState : ''))}</span>`,
+          RUN_STATES.map((v, i) => (i === 1 ? [{ sep: true }] : []).concat({ value: v, label: runStateLabel(v), selected: v === S.runsState })).flat(),
+          { cls: 'chip-dd', label: tr('runs.byState') })}
+        <span class="total num">${esc(tr('runs.total', { n: runs.length, cost: fmtCost(total) }))}</span>
       </div>
-      ${out.join('') || '<div class="empty-mini">没有符合条件的运行</div>'}`;
+      ${out.join('') || `<div class="empty-mini">${esc(tr('runs.none'))}</div>`}`;
   }
 
   // ───────────────────────────── 渲染：运行详情 ─────────────────────────────
@@ -973,25 +987,25 @@
     const key = `w:${d.team}:${sum.name}`;
     const confirm = S.confirmStop === key;
     const skill = S.info && S.info.skillDir ? `${S.info.skillDir}\\scripts\\ccb.py` : 'ccb.py';
-    const resume = `python "${skill}" send --cwd "${S.project}" --team ${d.team} --name ${sum.name || '<工人>'} --message-file "<追问.md>"`;
+    const resume = `python "${skill}" send --cwd "${S.project}" --team ${d.team} --name ${sum.name || tr('detail.worker')} --message-file "${tr('detail.followupFile')}"`;
     const created = parseLocal(sum.createdAt);
     const meta = [
       prettyModel(sum.model), sum.effort, modeLabel(sum.mode),
-      isRun ? null : fmtDur(sum.elapsedS), sum.turns != null ? `${sum.turns} 轮` : null,
+      isRun ? null : fmtDur(sum.elapsedS), sum.turns != null ? tr('unit.turns', { n: sum.turns }) : null,
       isRun ? (sum.liveCostUsd ? `≈${fmtCost(sum.liveCostUsd)}` : null) : sum.costUsd ? fmtCost(sum.costUsd) : null,
     ].filter(Boolean).map(esc).join(' · ');
-    const denied = sum.permissionDenials ? `<span class="dotsep"></span><span style="color:var(--cc-bad)">${sum.permissionDenials} 次工具调用被拒绝</span>` : '';
+    const denied = sum.permissionDenials ? `<span class="dotsep"></span><span style="color:var(--cc-bad)">${esc(tr('detail.denied', { n: sum.permissionDenials }))}</span>` : '';
     const actions = [
-      isRun && sum.name ? `<button class="btn danger${confirm ? ' confirm' : ''}" data-action="stop" data-key="${esc(key)}" data-team="${esc(d.team)}" data-name="${esc(sum.name)}">${ic('stop', 'sm')}${confirm ? '确认停止' : '停止'}</button>` : '',
-      `<button class="btn" data-action="copy" data-text="${esc(resume)}" title="${esc(resume)}">${ic('copy', 'sm')}复制续接命令</button>`,
-      canOpenFiles() && files['result.md'] ? `<button class="btn ghost" data-action="open-file" data-uri="${esc(files['result.md'].uri)}">${ic('open', 'sm')}打开结果</button>` : '',
+      isRun && sum.name ? `<button class="btn danger${confirm ? ' confirm' : ''}" data-action="stop" data-key="${esc(key)}" data-team="${esc(d.team)}" data-name="${esc(sum.name)}">${ic('stop', 'sm')}${esc(tr(confirm ? 'member.confirmStop' : 'detail.stop'))}</button>` : '',
+      `<button class="btn" data-action="copy" data-text="${esc(resume)}" title="${esc(resume)}">${ic('copy', 'sm')}${esc(tr('detail.copyResume'))}</button>`,
+      canOpenFiles() && files['result.md'] ? `<button class="btn ghost" data-action="open-file" data-uri="${esc(files['result.md'].uri)}">${ic('open', 'sm')}${esc(tr('detail.openResult'))}</button>` : '',
     ].join('');
 
-    const subs = [['timeline', '时间线'], ['prompt', '任务'], ['result', '结果'], ['meta', '详情']];
+    const subs = ['timeline', 'prompt', 'result', 'meta'].map((id) => [id, tr(`detail.${id}`)]);
     let body;
     if (d.err && !d.run) body = `<div class="error-banner" style="margin:0">${ic('alert', 'sm')}${esc(d.err)}</div>`;
     else if (d.sub === 'timeline') body = renderTimeline(d, isRun);
-    else if (!d.run) body = '<div class="empty-mini">正在读取…</div>';
+    else if (!d.run) body = `<div class="empty-mini">${esc(tr('loading'))}</div>`;
     else if (d.sub === 'prompt') body = renderDoc(d.run.prompt, files['prompt.md'], `prompt:${d.runId}`);
     else if (d.sub === 'result') body = renderResult(d, files);
     else body = renderMeta(d);
@@ -999,62 +1013,64 @@
     return `
       <header class="top is-sticky" data-key="top-detail">
         <div class="d-bar">
-          <button class="d-back" data-action="back" title="返回（Esc）" aria-label="返回">${ic('back')}</button>
+          <button class="d-back" data-action="back" title="${esc(tr('detail.back'))}" aria-label="${esc(tr('detail.backAria'))}">${ic('back')}</button>
           ${avatar(sum.name || '?', (worker && worker.role) || sum.role, state, 'sm')}
           <div class="d-title">
-            <span class="d-name">${esc(sum.name || '运行')}</span>
-            <span class="d-sub">${sum.kind === 'send' ? '追问 · ' : ''}${created ? esc(shortTime(sum.createdAt)) : esc(d.runId)}</span>
+            <span class="d-name">${esc(sum.name || tr('detail.run'))}</span>
+            <span class="d-sub">${sum.kind === 'send' ? esc(tr('detail.followupPrefix')) : ''}${created ? esc(shortTime(sum.createdAt)) : esc(d.runId)}</span>
           </div>
           ${staleBtn()}
           ${stateText(state, isRun ? sum.createdTs : null) || flagText(sum.reportStatus, 'state')}
         </div>
       </header>
       <section class="d-hero" data-key="d-hero">
-        <p class="d-summary${sum.summary || sum.error ? '' : ' is-empty'}">${inl(sum.summary || sum.error || (isRun ? '正在工作，结束后这里显示汇报摘要。' : '没有摘要'))}</p>
+        <p class="d-summary${sum.summary || sum.error ? '' : ' is-empty'}">${inl(sum.summary || sum.error || tr(isRun ? 'detail.workingSummary' : 'runs.noSummary'))}</p>
         <div class="d-meta">${meta}${denied}</div>
         <div class="d-actions">${actions}</div>
       </section>
       <div class="seg-wrap" data-key="d-seg">
-        <div class="seg" role="tablist">${subs.map(([id, l]) => `<button role="tab" data-action="sub" data-sub="${id}" aria-selected="${d.sub === id}">${l}</button>`).join('')}</div>
+        <div class="seg" role="tablist">${subs.map(([id, l]) => `<button role="tab" data-action="sub" data-sub="${id}" aria-selected="${d.sub === id}">${esc(l)}</button>`).join('')}</div>
       </div>
       <section class="d-body" data-key="d-body-${d.sub}">${body}</section>`;
   }
 
   function renderDoc(doc, file, cacheKey) {
-    if (!doc) return '<div class="empty-mini">没有这份文件</div>';
+    if (!doc) return `<div class="empty-mini">${esc(tr('doc.none'))}</div>`;
     S.copyStore.set(cacheKey, doc.text);
     if (S.copyStore.size > 20) S.copyStore.delete(S.copyStore.keys().next().value);
     return `
       <div class="doc-meta">
-        <span>${doc.length} 字${doc.truncated ? '，只显示前一部分' : ''}</span>
+        <span>${doc.length != null ? esc(tr('unit.chars', { n: doc.length })) : ''}${doc.truncated ? esc(tr('doc.truncated')) : ''}</span>
         <span class="grow"></span>
-        <button class="btn ghost" data-action="copy" data-copy="${esc(cacheKey)}">${ic('copy', 'sm')}复制</button>
-        ${canOpenFiles() && file ? `<button class="btn ghost" data-action="open-file" data-uri="${esc(file.uri)}">${ic('open', 'sm')}打开</button>` : ''}
+        <button class="btn ghost" data-action="copy" data-copy="${esc(cacheKey)}">${ic('copy', 'sm')}${esc(tr('doc.copy'))}</button>
+        ${canOpenFiles() && file ? `<button class="btn ghost" data-action="open-file" data-uri="${esc(file.uri)}">${ic('open', 'sm')}${esc(tr('doc.open'))}</button>` : ''}
       </div>
       <div class="doc">${md(doc.text, cacheKey)}</div>`;
   }
   function renderResult(d, files) {
     let html = renderDoc(d.run.result, files['result.md'], `result:${d.runId}:${d.run.result ? d.run.result.length : 0}`);
-    if (d.run.structured) html += `<div class="block" style="margin-top:18px"><div class="block-h">结构化输出</div><pre class="code">${esc(JSON.stringify(d.run.structured, null, 2))}</pre></div>`;
+    if (d.run.structured) html += `<div class="block" style="margin-top:18px"><div class="block-h">${esc(tr('doc.structured'))}</div><pre class="code">${esc(JSON.stringify(d.run.structured, null, 2))}</pre></div>`;
     return html;
   }
   function renderMeta(d) {
     const r = d.run;
     const m = r.meta || {};
     const rows = [
-      ['运行 ID', m.run_id], ['团队 / 工人', `${m.team} / ${m.name}`], ['类型', m.kind === 'send' ? '追问（续接会话）' : '新任务'],
-      ['角色', roleLabel(m.role)], ['权限档位', `${m.mode}（${modeLabel(m.mode)}）`], ['请求的模型', m.model || '默认'],
-      ['实际模型', m.model_used], ['思考强度', m.effort || '默认'], ['会话 ID', m.session_id], ['续接自', m.resumed_session],
-      ['工作目录', r.cwd || m.cwd], ['工作树', m.worktree], ['开始', m.created_at], ['结束', m.ended_at],
-      ['超时', m.timeout_min ? `${m.timeout_min} 分钟` : null], ['退出码', m.exit_code],
-      ['留言板', [m.board_seq_brief, m.board_seq_result].filter((x) => x != null).map((x) => `#${x}`).join(' → ')],
-      ['被拒绝的工具', (m.permission_denials || []).join('、')], ['错误', m.error], ['记录目录', r.dir],
-    ].filter(([, v]) => v !== undefined && v !== null && v !== '');
+      ['meta.runId', m.run_id], ['meta.teamWorker', `${m.team} / ${m.name}`], ['meta.kind', tr(m.kind === 'send' ? 'meta.kindSend' : 'meta.kindRun')],
+      ['meta.role', roleLabel(m.role)], ['meta.mode', m.mode ? tr('meta.modeVal', { mode: m.mode, label: modeLabel(m.mode) }) : null], ['meta.model', m.model || tr('meta.default')],
+      ['meta.modelUsed', m.model_used], ['meta.effort', m.effort || tr('meta.default')], ['meta.session', m.session_id], ['meta.resumed', m.resumed_session],
+      ['meta.cwd', r.cwd || m.cwd], ['meta.worktree', m.worktree], ['meta.started', m.created_at], ['meta.ended', m.ended_at],
+      ['meta.timeout', m.timeout_min ? tr('unit.min', { n: m.timeout_min }) : null], ['meta.exit', m.exit_code],
+      ['meta.board', [m.board_seq_brief, m.board_seq_result].filter((x) => x != null).map((x) => `#${x}`).join(' → ')],
+      ['meta.deniedTools', (m.permission_denials || []).join(tr('list.sep'))], ['meta.error', m.error], ['meta.dir', r.dir],
+    ].filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [tr(k), v]);
+    // 后端用中文占位符代替很长的协作协议参数，这里换成当前语言
+    const argv = r.argv ? r.argv.map((a) => (a === '<协作协议，见 protocol>' ? tr('meta.protocolArg') : a)) : null;
     const prog = (r.progress || []).map((p) => `${p.time} ${String(p.kind).padEnd(7)} ${p.text}`).join('\n');
     return `
       <div class="block"><dl class="kv">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(String(v))}</dd>`).join('')}</dl></div>
-      ${r.argv ? `<div class="block"><div class="block-h">启动参数<button class="btn ghost" data-action="copy" data-text="${esc(r.argv.join(' '))}">${ic('copy', 'sm')}复制</button></div><div class="argv">${r.argv.map((a) => `<span>${esc(a)}</span>`).join('')}</div></div>` : ''}
-      ${r.protocol ? `<div class="block"><details class="fold" data-key="fold-proto"><summary>${ic('chev', 'xs')}附加给工人的协作协议</summary><pre class="code">${esc(r.protocol)}</pre></details></div>` : ''}
+      ${argv ? `<div class="block"><div class="block-h">${esc(tr('meta.argv'))}<button class="btn ghost" data-action="copy" data-text="${esc(argv.join(' '))}">${ic('copy', 'sm')}${esc(tr('doc.copy'))}</button></div><div class="argv">${argv.map((a) => `<span>${esc(a)}</span>`).join('')}</div></div>` : ''}
+      ${r.protocol ? `<div class="block"><details class="fold" data-key="fold-proto"><summary>${ic('chev', 'xs')}${esc(tr('meta.protocol'))}</summary><pre class="code">${esc(r.protocol)}</pre></details></div>` : ''}
       ${prog ? `<div class="block"><details class="fold" data-key="fold-prog"><summary>${ic('chev', 'xs')}progress.log</summary><pre class="code">${esc(prog)}</pre></details></div>` : ''}
       ${r.stderr && r.stderr.trim() ? `<div class="block"><details class="fold" data-key="fold-err" open><summary>${ic('chev', 'xs')}stderr</summary><pre class="code err">${esc(r.stderr)}</pre></details></div>` : ''}`;
   }
@@ -1090,7 +1106,7 @@
     const lastIdx = d.items.length - 1;
     const firstIdx = Math.max(0, d.items.length - d.limit); // 只渲染最近 d.limit 条
     const rows = [];
-    if (firstIdx > 0) rows.push(`<li class="tl-item k-quiet" data-key="tl-earlier"><span class="tl-node">${ic('clock')}</span><div class="tl-content"><button class="link" data-action="tl-earlier">显示更早的 ${firstIdx} 条</button></div></li>`);
+    if (firstIdx > 0) rows.push(`<li class="tl-item k-quiet" data-key="tl-earlier"><span class="tl-node">${ic('clock')}</span><div class="tl-content"><button class="link" data-action="tl-earlier">${esc(tr('tl.earlier', { n: firstIdx }))}</button></div></li>`);
     d.items.forEach((it, idx) => {
       if (idx < firstIdx) return;
       const key = esc(`e:${d.runId}:${it._id}`);
@@ -1106,8 +1122,8 @@
         </li>`;
       switch (it.k) {
         case 'init': {
-          const head = `<span class="tl-title">开始 · ${esc(prettyModel(it.model))} · ${esc(it.permissionMode || '')}</span>`;
-          const detail = open ? `<div class="tl-detail"><dl class="kv"><dt>会话</dt><dd class="mono">${esc(it.sessionId || '')}</dd><dt>目录</dt><dd class="mono">${esc(it.cwd || '')}</dd><dt>工具</dt><dd>${esc(String(it.tools || 0))} 个</dd>${it.version ? `<dt>版本</dt><dd>Claude Code ${esc(it.version)}</dd>` : ''}${it.mcp && it.mcp.length ? `<dt>MCP</dt><dd>${esc(it.mcp.join('、'))}</dd>` : ''}</dl></div>` : '';
+          const head = `<span class="tl-title">${esc(tr('tl.start', { model: prettyModel(it.model), perm: it.permissionMode || '' }))}</span>`;
+          const detail = open ? `<div class="tl-detail"><dl class="kv"><dt>${esc(tr('tl.session'))}</dt><dd class="mono">${esc(it.sessionId || '')}</dd><dt>${esc(tr('tl.dir'))}</dt><dd class="mono">${esc(it.cwd || '')}</dd><dt>${esc(tr('tl.tools'))}</dt><dd>${esc(tr('tl.toolsN', { n: it.tools || 0 }))}</dd>${it.version ? `<dt>${esc(tr('tl.version'))}</dt><dd>Claude Code ${esc(it.version)}</dd>` : ''}${it.mcp && it.mcp.length ? `<dt>MCP</dt><dd>${esc(it.mcp.join(tr('list.sep')))}</dd>` : ''}</dl></div>` : '';
           rows.push(li('k-quiet', 'play', head, detail, true));
           break;
         }
@@ -1115,13 +1131,14 @@
           if (!S.showThinking) break;
           const active = isRun && idx === lastIdx;
           const dur = it.tsEnd && it.ts ? Math.max(0, it.tsEnd - it.ts) : null;
-          const txt = active ? `思考中 · 约 ${fmtTok(it.tokens)} tokens` : `思考${dur != null && dur >= 1 ? ` ${fmtDur(dur)}` : ''} · 约 ${fmtTok(it.tokens)} tokens`;
-          rows.push(li(`k-quiet k-thinking${active ? ' active' : ''}`, 'spark', `<span class="tl-title${active ? ' shimmer' : ''}">${txt}</span>`));
+          const tok = fmtTok(it.tokens);
+          const txt = active ? tr('tl.thinkingLive', { tok }) : dur != null && dur >= 1 ? tr('tl.thoughtDur', { dur: fmtDur(dur), tok }) : tr('tl.thought', { tok });
+          rows.push(li(`k-quiet k-thinking${active ? ' active' : ''}`, 'spark', `<span class="tl-title${active ? ' shimmer' : ''}">${esc(txt)}</span>`));
           break;
         }
         case 'thought':
           if (!S.showThinking) break;
-          rows.push(li('k-quiet', 'spark', '<span class="tl-title">思考内容</span>', `<div class="tl-detail"><div class="md muted">${esc(it.text)}</div></div>`));
+          rows.push(li('k-quiet', 'spark', `<span class="tl-title">${esc(tr('tl.thoughtText'))}</span>`, `<div class="tl-detail"><div class="md muted">${esc(it.text)}</div></div>`));
           break;
         case 'text':
           rows.push(`
@@ -1136,48 +1153,51 @@
           const pending = !res && isRun;
           const err = res && res.error;
           const denied = deniedIds.has(it.id);
-          const head = `<span class="tl-title${pending ? ' shimmer' : ''}" title="${esc(full)}"><b>${esc(it.name)}</b><span class="tl-arg">${esc(arg)}</span></span>${denied ? '<span class="tl-flag">被拒绝</span>' : err ? '<span class="tl-flag">出错</span>' : ''}`;
+          const head = `<span class="tl-title${pending ? ' shimmer' : ''}" title="${esc(full)}"><b>${esc(it.name)}</b><span class="tl-arg">${esc(arg)}</span></span>${denied ? `<span class="tl-flag">${esc(tr('tl.denied'))}</span>` : err ? `<span class="tl-flag">${esc(tr('tl.error'))}</span>` : ''}`;
           const detail = open ? `
             <div class="tl-detail">
               ${renderToolInput(it.name, it.input)}
-              ${res ? `<div><div class="tl-sub">${err ? '错误' : '结果'} · ${res.text ? res.text.length : 0} 字</div><pre class="code${err ? ' err' : ''}">${esc(res.text || '（空）')}</pre></div>` : `<div class="tl-sub">${pending ? '等待结果…' : '没有结果'}</div>`}
+              ${res ? `<div><div class="tl-sub">${esc(tr(err ? 'tl.resErr' : 'tl.resOk', { n: res.text ? res.text.length : 0 }))}</div><pre class="code${err ? ' err' : ''}">${esc(res.text || tr('tl.empty'))}</pre></div>` : `<div class="tl-sub">${esc(tr(pending ? 'tl.waiting' : 'tl.noResult'))}</div>`}
             </div>` : '';
           rows.push(li(`k-tool${err || denied ? ' err' : ''}${pending ? ' pending' : ''}`, toolIcon(it.name), head, detail, true));
           break;
         }
         case 'result_of':
-          if (!toolIds.has(it.id)) rows.push(li('k-quiet', 'tool', `<span class="tl-title">工具结果 · ${(it.text || '').length} 字</span>`, open ? `<div class="tl-detail"><pre class="code">${esc(it.text || '')}</pre></div>` : '', true));
+          if (!toolIds.has(it.id)) rows.push(li('k-quiet', 'tool', `<span class="tl-title">${esc(tr('tl.toolResult', { n: (it.text || '').length }))}</span>`, open ? `<div class="tl-detail"><pre class="code">${esc(it.text || '')}</pre></div>` : '', true));
           break;
         case 'denied':
-          if (!deniedIds.has(it.toolUseId)) rows.push(li('k-alert', 'shield', `<span class="tl-title">权限拒绝 · ${esc(it.tool || '')}</span>`, open ? `<div class="tl-detail"><div class="tl-sub">${esc(it.message || '')}</div></div>` : '', true));
+          if (!deniedIds.has(it.toolUseId)) rows.push(li('k-alert', 'shield', `<span class="tl-title">${esc(tr('tl.permDenied', { tool: it.tool || '' }))}</span>`, open ? `<div class="tl-detail"><div class="tl-sub">${esc(it.message || '')}</div></div>` : '', true));
           break;
         case 'retry':
-          rows.push(li('k-quiet', 'alert', `<span class="tl-title">API 重试 · 第 ${esc(String(it.attempt || '?'))} 次${Number(it.delayMs) > 0 ? `，${(Number(it.delayMs) / 1000).toFixed(1)}s 后` : ''}</span>`));
+          rows.push(li('k-quiet', 'alert', `<span class="tl-title">${esc(tr('tl.retry', { n: it.attempt || '?' }) + (Number(it.delayMs) > 0 ? tr('tl.retryDelay', { s: (Number(it.delayMs) / 1000).toFixed(1) }) : ''))}</span>`));
           break;
         case 'limit':
-          rows.push(li('k-alert', 'alert', `<span class="tl-title">触发额度限制 · ${esc(it.type || '')}</span>`));
+          rows.push(li('k-alert', 'alert', `<span class="tl-title">${esc(tr('tl.limit', { type: it.type || '' }))}</span>`));
           break;
         case 'final': {
           const u = it.usage || {};
           const think = u.output_tokens_details && u.output_tokens_details.thinking_tokens;
           const ok = !it.isError && it.subtype === 'success';
           const parts = [
-            it.turns != null ? `${it.turns} 轮` : '', it.durationMs ? fmtDur(it.durationMs / 1000) : '', it.costUsd ? fmtCost(it.costUsd) : '',
-            u.output_tokens != null ? `输出 ${fmtTok(u.output_tokens)}${think ? `（思考 ${fmtTok(think)}）` : ''}` : '',
-            u.cache_read_input_tokens ? `缓存读 ${fmtTok(u.cache_read_input_tokens)}` : '',
+            it.turns != null ? tr('unit.turns', { n: it.turns }) : '', it.durationMs ? fmtDur(it.durationMs / 1000) : '', it.costUsd ? fmtCost(it.costUsd) : '',
+            u.output_tokens != null ? (think ? tr('tl.outputThink', { tok: fmtTok(u.output_tokens), think: fmtTok(think) }) : tr('tl.output', { tok: fmtTok(u.output_tokens) })) : '',
+            u.cache_read_input_tokens ? tr('tl.cacheRead', { tok: fmtTok(u.cache_read_input_tokens) }) : '',
           ].filter(Boolean).join(' · ');
           rows.push(`
             <li class="tl-item k-final${ok ? '' : ' k-alert'}" data-key="${key}">
               <span class="tl-node">${ic(ok ? 'flag' : 'alert')}</span>
               <div class="tl-content">
-                <div class="tl-head"><span class="tl-title"><b>${ok ? '结束' : `结束：${esc(it.subtype || '失败')}`}</b></span>${time}</div>
+                <div class="tl-head"><span class="tl-title"><b>${esc(ok ? tr('tl.finished') : tr('tl.ended', { sub: it.subtype || tr('tl.failed') }))}</b></span>${time}</div>
                 <div class="tl-final">${esc(parts)}</div>
               </div>
             </li>`);
           break;
         }
-        default:
-          rows.push(li('k-quiet', 'tool', `<span class="tl-title">${esc(it.text || it.k)}</span>`));
+        default: {
+          // 后端带 code 的提示换成当前语言；其它原样显示
+          const txt = it.code === 'compacted' ? tr('tl.compacted') : it.code === 'big_event' ? tr('tl.bigEvent', { mb: it.mb || 1 }) : it.text || it.k;
+          rows.push(li('k-quiet', 'tool', `<span class="tl-title">${esc(txt)}</span>`));
+        }
       }
     });
     const last = d.items[lastIdx];
@@ -1185,23 +1205,23 @@
     const toolCount = d.items.filter((x) => x.k === 'tool').length;
     return `
       <div class="tl-tools">
-        <label class="toggle"><input type="checkbox" data-change="show-thinking"${S.showThinking ? ' checked' : ''}>思考</label>
-        ${isRun ? `<label class="toggle"><input type="checkbox" data-change="tl-follow"${d.follow ? ' checked' : ''}>跟随</label>` : ''}
+        <label class="toggle"><input type="checkbox" data-change="show-thinking"${S.showThinking ? ' checked' : ''}>${esc(tr('tl.showThinking'))}</label>
+        ${isRun ? `<label class="toggle"><input type="checkbox" data-change="tl-follow"${d.follow ? ' checked' : ''}>${esc(tr('tl.follow'))}</label>` : ''}
         <span class="grow"></span>
-        ${toolCount ? `<span>${toolCount} 次工具调用</span>` : ''}
+        ${toolCount ? `<span>${esc(tr('unit.toolCalls', { n: toolCount }))}</span>` : ''}
       </div>
-      ${rows.length ? `<ol class="tl">${rows.join('')}</ol>` : `<div class="empty-mini">${d.run || d.offset ? '还没有事件' : '正在读取…'}</div>`}
-      ${working ? '<div class="tl-live"><span class="state live"><span class="pulse"></span></span><span class="shimmer">正在工作…</span></div>' : ''}`;
+      ${rows.length ? `<ol class="tl">${rows.join('')}</ol>` : `<div class="empty-mini">${esc(tr(d.run || d.offset ? 'tl.noEvents' : 'loading'))}</div>`}
+      ${working ? `<div class="tl-live"><span class="state live"><span class="pulse"></span></span><span class="shimmer">${esc(tr('tl.working'))}</span></div>` : ''}`;
   }
 
   // ───────────────────────────── 渲染：设置 ─────────────────────────────
 
   function renderSettings() {
-    const cfg = (S.snap && S.snap.config) || S.cfg || { effort: 'high', model: null };
+    const cfg = (S.snap && S.snap.config) || S.cfg || { effort: 'high', model: null, lang: 'auto' };
     const effort = cfg.effort || 'high';
     const model = cfg.model || '';
     const info = S.info || {};
-    const desc = (EFFORTS.find(([e]) => e === effort) || EFFORTS[2])[1];
+    const desc = tr(`effort.${EFFORTS.includes(effort) ? effort : 'high'}`);
     if (!S.models && !S.modelsLoading) loadModels();
     const list = (S.models && S.models.list) || [];
     const def = list.find((m) => m.value === 'default');
@@ -1209,30 +1229,30 @@
     const cur = model ? list.find((m) => m.value === model) : null;
     const isCustom = !!model && !cur;
     const items = [
-      { value: '', label: '跟随 Claude Code', sub: defName ? `账号当前的默认模型，目前是 ${defName}` : '账号当前的默认模型', selected: !model },
+      { value: '', label: tr('set.followCC'), sub: defName ? tr('set.followCCSubNow', { name: defName }) : tr('set.followCCSub'), selected: !model },
       { sep: true },
       ...list.filter((m) => m.value !== 'default').map((m) => ({ value: m.value, label: m.displayName || m.value, sub: m.description || m.resolvedModel || '', selected: m.value === model, title: m.resolvedModel || m.value })),
       ...(list.length ? [{ sep: true }] : []),
-      { value: '@custom', label: isCustom ? `自定义：${model}` : '自定义模型名…', icon: 'edit', selected: isCustom },
+      { value: '@custom', label: isCustom ? tr('set.custom', { m: model }) : tr('set.customNew'), icon: 'edit', selected: isCustom },
     ];
-    const trigText = !model ? `跟随 Claude Code${defName ? ` · ${defName}` : ''}` : cur ? cur.displayName || model : model;
+    const trigText = !model ? `${tr('set.followCC')}${defName ? ` · ${defName}` : ''}` : cur ? cur.displayName || model : model;
     const target = model ? cur : def;
     const targetName = target ? (model ? target.displayName : defName) || '' : '';
     let effortNote = '';
-    if (target && target.supportsEffort === false) effortNote = `${targetName} 不支持调节思考强度，这一项对它不起作用。`;
+    if (target && target.supportsEffort === false) effortNote = tr('set.noEffort', { name: targetName });
     else if (target && Array.isArray(target.supportedEffortLevels) && target.supportedEffortLevels.length && !target.supportedEffortLevels.includes(effort)) {
-      effortNote = `${targetName} 只支持 ${target.supportedEffortLevels.join(' / ')}。`;
+      effortNote = tr('set.onlyEfforts', { name: targetName, levels: target.supportedEffortLevels.join(' / ') });
     }
     const m = S.models;
-    const src = S.modelsLoading ? '正在向 Claude Code 读取模型列表…'
-      : m && m.error && !list.length ? `读取模型列表失败：${m.error}`
-      : m ? `列表来自 Claude Code${m.fetchedAt ? ` · ${shortTime(m.fetchedAt)} 读取` : ''}` : '';
+    const src = S.modelsLoading ? tr('set.modelsLoading')
+      : m && m.error && !list.length ? tr('set.modelsFailed', { e: m.error })
+      : m ? `${tr('set.modelsFrom')}${m.fetchedAt ? tr('set.modelsReadAt', { t: shortTime(m.fetchedAt) }) : ''}` : '';
     return `
       <section class="set">
-        <h2 class="set-h">默认思考强度</h2>
-        <div class="effort" role="radiogroup" aria-label="默认思考强度">
-          ${EFFORTS.map(([e, tip], i) => `
-            <button role="radio" aria-checked="${e === effort}" data-action="effort" data-value="${e}" title="${esc(tip)}">
+        <h2 class="set-h">${esc(tr('set.effort'))}</h2>
+        <div class="effort" role="radiogroup" aria-label="${esc(tr('set.effort'))}">
+          ${EFFORTS.map((e, i) => `
+            <button role="radio" aria-checked="${e === effort}" data-action="effort" data-value="${e}" title="${esc(tr(`effort.${e}`))}">
               <span class="bars">${[4, 6, 8, 11, 14].map((h, k) => `<i class="${k <= i ? 'on' : ''}" style="height:${h}px"></i>`).join('')}</span>
               <span class="effort-name">${e}</span>
             </button>`).join('')}
@@ -1240,20 +1260,41 @@
         <p class="hint">${esc(desc)}${effortNote ? `<br><span class="note">${esc(effortNote)}</span>` : ''}</p>
       </section>
       <section class="set">
-        <h2 class="set-h">默认模型</h2>
-        ${dropdown('model', `<span class="ellipsis">${esc(trigText)}</span>`, items, { cls: 'wide', label: '默认模型' })}
+        <h2 class="set-h">${esc(tr('set.model'))}</h2>
+        ${dropdown('model', `<span class="ellipsis">${esc(trigText)}</span>`, items, { cls: 'wide', label: tr('set.model') })}
         ${cur && cur.description ? `<p class="hint">${esc(cur.description)}<span class="mono faint"> · ${esc(cur.resolvedModel || cur.value)}</span></p>` : ''}
         ${S.customModelOpen || isCustom ? `
           <div class="custom-model">
-            <label class="field"><input data-keep data-input="custom-model" placeholder="完整模型名，如 claude-opus-5-5" value="${esc(isCustom ? model : '')}"></label>
-            <button class="btn" data-action="model-save">保存</button>
+            <label class="field"><input data-keep data-input="custom-model" placeholder="${esc(tr('set.customPlaceholder'))}" value="${esc(isCustom ? model : '')}"></label>
+            <button class="btn" data-action="model-save">${esc(tr('set.save'))}</button>
           </div>` : ''}
-        ${src ? `<p class="src">${esc(src)}${S.modelsLoading ? '' : '<button data-action="models-refresh">重新读取</button>'}</p>` : ''}
+        ${src ? `<p class="src">${esc(src)}${S.modelsLoading ? '' : `<button data-action="models-refresh">${esc(tr('set.refresh'))}</button>`}</p>` : ''}
       </section>
+      ${renderLangSetting()}
       <div class="foot">
-        对之后派出的工人生效；派活时写了 <code>--effort</code> / <code>--model</code> 的以命令为准。<button data-action="reset-config">恢复默认</button><br>
-        面板 ${esc(info.version || '—')} · ${info.ccbExists ? 'ccb.py 已连接' : '<span style="color:var(--cc-bad)">找不到 ccb.py</span>'}
+        ${tr('set.foot')}<button data-action="reset-config">${esc(tr('set.reset'))}</button><br>
+        ${esc(tr('set.version', { v: info.version || '—' }))} · ${info.ccbExists ? esc(tr('set.ccbOk')) : `<span style="color:var(--cc-bad)">${esc(tr('set.ccbMissing'))}</span>`}
       </div>`;
+  }
+
+  /** 界面语言：跟随系统（默认）/ 简体中文 / English，点了立即保存并重绘 */
+  function renderLangSetting() {
+    const pref = langPref();
+    const sys = I18N.detectSystemLang();
+    const override = I18N.urlOverride();
+    const opts = [['auto', tr('set.langAuto')], ['zh-CN', I18N.NAMES['zh-CN']], ['en', I18N.NAMES.en]];
+    let hint;
+    if (override && override !== I18N.resolveLang(pref === 'auto' ? null : pref, null)) hint = tr('set.langHintUrl', { v: override });
+    else if (pref === 'auto') hint = tr('set.langHintAuto', { name: I18N.NAMES[sys] });
+    else hint = tr('set.langHintFixed', { name: I18N.NAMES[pref] });
+    return `
+      <section class="set" data-key="set-lang">
+        <h2 class="set-h">${esc(tr('set.lang'))}</h2>
+        <div class="effort lang" role="radiogroup" aria-label="${esc(tr('set.lang'))}">
+          ${opts.map(([v, label]) => `<button role="radio" aria-checked="${v === pref}" data-action="lang" data-value="${v}"${v === 'auto' ? '' : ` lang="${v}"`}><span class="lang-name">${esc(label)}</span></button>`).join('')}
+        </div>
+        <p class="hint">${esc(hint)}</p>
+      </section>`;
   }
 
   /** 模型列表：Claude Code 账号实际可选的模型（服务端缓存 24 小时） */
@@ -1264,7 +1305,7 @@
     try {
       const j = await getJSON('/api/models', refresh ? { refresh: 1 } : {});
       S.models = { list: Array.isArray(j.models) ? j.models : [], fetchedAt: j.fetchedAt || null, error: j.error || null };
-      if (refresh && !j.error) toast(`已读取 ${S.models.list.length} 个模型`);
+      if (refresh && !j.error) toast(tr('toast.models', { n: S.models.list.length }));
     } catch (e) {
       S.models = { list: (S.models && S.models.list) || [], fetchedAt: S.models && S.models.fetchedAt, error: e.message || String(e) };
     }
@@ -1278,9 +1319,33 @@
       S.cfg = j.defaults;
       if (S.snap) S.snap.config = j.defaults;
       S.etag = null;
-      toast(okMsg || '已保存');
+      toast(okMsg || tr('toast.saved'));
     } catch (e) {
-      toast(`保存失败：${e.message}`, true);
+      toast(tr('toast.saveFailed', { e: e.message }), true);
+    }
+    invalidate();
+  }
+  /** 切换界面语言：先在本地生效（立即重绘），再写入 ~/.agy-cc/config.json；失败时退回 */
+  async function saveLang(v) {
+    const next = v === 'zh-CN' || v === 'en' ? v : 'auto';
+    const prev = langPref();
+    const setLocal = (l) => {
+      S.cfg = { ...(S.cfg || {}), lang: l };
+      if (S.snap && S.snap.config) S.snap.config = { ...S.snap.config, lang: l };
+    };
+    setLocal(next);
+    renderNow();
+    try {
+      const j = await postJSON('/api/config', { lang: next });
+      S.cfg = j.defaults;
+      if (S.snap) S.snap.config = j.defaults;
+      S.etag = null;
+      applyLang();
+      toast(tr('toast.lang', { name: next === 'auto' ? tr('set.langAuto') : I18N.NAMES[next] }));
+    } catch (e) {
+      setLocal(prev);
+      applyLang();
+      toast(tr('toast.saveFailed', { e: e.message }), true);
     }
     invalidate();
   }
@@ -1302,7 +1367,7 @@
         if (v === '@follow') {
           S.follow = true;
           S.followAt = 0;
-          toast('已切换为跟随当前对话');
+          toast(tr('toast.follow'));
         } else if (v.startsWith('t:')) {
           setTeam(v.slice(2), true);
         } else if (v.startsWith('p:')) {
@@ -1323,7 +1388,7 @@
           return;
         }
         S.customModelOpen = false;
-        await saveConfig({ model: v || null }, v ? `默认模型：${modelName(v)}` : '默认模型：跟随 Claude Code');
+        await saveConfig({ model: v || null }, v ? tr('toast.model', { name: modelName(v) }) : tr('toast.modelFollow'));
         break;
       default: break;
     }
@@ -1333,14 +1398,14 @@
   /** 点击额度：让服务端立即重新查询（约 30 秒，不消耗额度） */
   async function askQuota() {
     const q = S.snap && S.snap.quota;
-    if (q && q.refreshing) { toast('正在查询额度…'); return; }
+    if (q && q.refreshing) { toast(tr('toast.quotaBusy')); return; }
     if (Date.now() - S.quotaAsked < 20000) return;
     S.quotaAsked = Date.now();
     try {
       await postJSON('/api/usage', { force: true });
-      toast('正在向 Claude Code 查询额度，约半分钟');
+      toast(tr('toast.quotaAsk'));
     } catch (e) {
-      toast(`查询失败：${e.message}`, true);
+      toast(tr('toast.queryFailed', { e: e.message }), true);
     }
     pollNow();
   }
@@ -1368,12 +1433,12 @@
       return;
     }
     S.confirmStop = null;
-    toast(`正在停止 ${el.dataset.name}…`);
+    toast(tr('toast.stopping', { name: el.dataset.name }));
     try {
       const r = await postJSON('/api/stop', { project: S.project, team: el.dataset.team, name: el.dataset.name });
-      toast(r.message || (r.ok ? '已停止' : '停止失败'), !r.ok);
+      toast(r.message || tr(r.ok ? 'toast.stopped' : 'toast.stopFailed'), !r.ok);
     } catch (e) {
-      toast(`停止失败：${e.message}`, true);
+      toast(tr('toast.stopFailedE', { e: e.message }), true);
     }
     pollNow();
     if (S.detail) detailLoop();
@@ -1382,17 +1447,18 @@
   async function doSend() {
     const text = S.composer.trim();
     if (!text || S.sending) return;
-    if (!inHost()) { toast('在 Antigravity 里打开面板后才能给协调者留言'); return; }
+    if (!inHost()) { toast(tr('toast.sendHost')); return; }
     S.sending = true;
     invalidate();
     try {
+      // 前缀固定为中文，不随界面语言变化：SKILL.md 约定协调者按它识别来自面板的留言
       await sc().agent.sendMessage(`【来自 cc-for-agy 面板】${text}`);
       S.composer = '';
       const ta = appEl.querySelector('textarea[data-input="composer"]');
       if (ta) ta.value = '';
-      toast('已发给协调者');
+      toast(tr('toast.sent'));
     } catch (e) {
-      toast(`发送失败：${e.message}`, true);
+      toast(tr('toast.sendFailed', { e: e.message }), true);
     }
     S.sending = false;
     invalidate();
@@ -1466,7 +1532,7 @@
       case 'send': await doSend(); break;
       case 'copy': {
         const ok = await copyText(el.dataset.copy ? (S.copyStore.get(el.dataset.copy) || '') : (el.dataset.text || ''));
-        toast(ok ? '已复制' : '复制失败，请手动选择', !ok);
+        toast(tr(ok ? 'toast.copied' : 'toast.copyFailed'), !ok);
         break;
       }
       case 'open-file': openFile(el.dataset.uri); break;
@@ -1481,16 +1547,17 @@
       case 'tl-earlier': if (S.detail) { S.detail.limit += 400; invalidate(); } break;
       case 'jump': S.newPosts = 0; S.pendingScroll = 'bottom'; invalidate(); break;
       case 'project': setProject(el.dataset.path); pollNow(); invalidate(); break;
-      case 'effort': await saveConfig({ effort: el.dataset.value }, `默认思考强度：${el.dataset.value}`); break;
+      case 'effort': await saveConfig({ effort: el.dataset.value }, tr('toast.effort', { v: el.dataset.value })); break;
+      case 'lang': if (el.dataset.value !== langPref()) await saveLang(el.dataset.value); break;
       case 'model-save': {
         const i = appEl.querySelector('input[data-input="custom-model"]');
         const v = i ? i.value.trim() : '';
-        if (!v) { toast('请输入模型名', true); break; }
+        if (!v) { toast(tr('toast.enterModel'), true); break; }
         S.customModelOpen = false;
-        await saveConfig({ model: v }, `默认模型：${v}`);
+        await saveConfig({ model: v }, tr('toast.model', { name: v }));
         break;
       }
-      case 'reset-config': S.customModelOpen = false; await saveConfig({ reset: true }, '已恢复默认'); break;
+      case 'reset-config': S.customModelOpen = false; await saveConfig({ reset: true }, tr('toast.reset')); break;
       case 'reload': location.reload(); break;
       default: break;
     }

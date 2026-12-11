@@ -3,6 +3,22 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.3.0] - 2026-12-11
+
+### Added
+
+- The sidebar panel is now available in English and Simplified Chinese. It follows the system language by default: Chinese when `navigator.language` starts with `zh`, English otherwise.
+- Settings has a new Language option with three choices: Follow system, 简体中文 and English. A change applies at once without reloading the panel and is saved as `lang` in `~/.agy-cc/config.json`, so it survives panel restarts even though the panel port changes each time.
+- `POST /api/config` accepts `lang` (`auto`, `zh-CN`, `zh` or `en`); `auto` or an empty value removes the field. `GET /api/info` and `GET /api/config` also return `langs`.
+- `?lang=en` / `?lang=zh-CN` overrides the language for one page without touching the saved setting, which is handy for debugging and screenshots.
+- English screenshots under `assets/en/` for the English README.
+
+### Changed
+
+- All components move to version 1.3.0.
+- The panel's "reset to defaults" and `ccb.py config --reset` still reset only `effort` and `model`; `lang` and `python` are kept.
+- `ccb.py` terminal output is still in Chinese.
+
 ## [1.2.0] - 2026-12-11
 
 First public release. All components (plugin, skill script `ccb.py`, sidebar panel) now share one version number, 1.2.0.

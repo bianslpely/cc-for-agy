@@ -1,6 +1,6 @@
 {
   "name": "cc-for-agy-panel",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "Antigravity sidecar: cc-for-agy, a Claude Code collaboration panel for the cc-for-agy skill"

@@ -18,7 +18,7 @@ Antigravity 负责跟你沟通、看 diff、跑最终验证，Claude Code 则按
 
 派活说明和汇报都落在团队留言板上，后面的任务可以用 `#编号` 和 `--cite` 直接引用前面的帖子。工人支持四种角色：`author` 实现、`reviewer` 审查、`researcher` 调研、`advisor` 顾问，搭配 `auto`、`edit`、`read`、`full` 四档权限。只读角色默认走 `read`，而 `full` 必须你在对话里明确同意才会用。每次运行最后都会带一行 `STATUS`，值为 `done`、`checkpoint`、`blocked` 或 `failed`，遇到需求不清、要装依赖或高风险操作时会停在 `blocked` 交给你拍板。要在 git 仓库里隔离改动，可以加 `--worktree` 给工人开独立工作树，干完后用 `land` 以未提交修改的形式落回项目目录，从不擅自 commit，最后用 `cleanup` 删掉临时工作树。
 
-侧栏面板默认跟着当前对话切换。里面能看到正在跑的工人、它在调用哪个工具、思考 token 数、完整的时间线、任务说明和最终结果，还有带 `≈` 标记的实时费用估算以及 5 小时额度和重置时间。你也可以直接在面板里停止工人，或者切换默认思考强度和模型，模型列表直接从 Claude Code 读取。
+侧栏面板默认跟着当前对话切换。里面能看到正在跑的工人、它在调用哪个工具、思考 token 数、完整的时间线、任务说明和最终结果，还有带 `≈` 标记的实时费用估算以及 5 小时额度和重置时间。你也可以直接在面板里停止工人，切换默认思考强度、模型和界面语言，模型列表直接从 Claude Code 读取。
 
 ## 面板截图
 
@@ -46,7 +46,7 @@ Antigravity 负责跟你沟通、看 diff、跑最终验证，Claude Code 则按
     <td align="center" width="50%">
       <img src="assets/panel-settings.png" alt="设置视图" />
       <br />
-      默认思考强度与模型选择
+      默认思考强度、模型选择与界面语言
     </td>
   </tr>
 </table>
@@ -150,13 +150,13 @@ cd "$env:USERPROFILE\.gemini\config\plugins\cc-for-agy"
 node .\sidecars\panel\standalone.mjs 47800
 ```
 
-浏览器打开终端打印的地址就行。调试时可以在网址后拼接 `&theme=dark`、`&tab=board`、`&run=<run-id>`、`&project=<绝对路径>` 或 `&conversationId=<对话 id>`。离开宿主后，给协调者发消息和在 Antigravity 中打开文件这两项不可用。后端接口见 [sidecars/panel/API.md](sidecars/panel/API.md)。
+浏览器打开终端打印的地址就行。调试时可以在网址后拼接 `&theme=dark`、`&tab=board`、`&run=<run-id>`、`&project=<绝对路径>`、`&conversationId=<对话 id>`，或用 `&lang=en`、`&lang=zh-CN` 临时指定界面语言。`lang` 参数只影响当前打开的页面，不会改动已保存的语言设置。离开宿主后，给协调者发消息和在 Antigravity 中打开文件这两项不可用。后端接口见 [sidecars/panel/API.md](sidecars/panel/API.md)。
 
 ## 平台与语言现状
 
 目前只在 Windows 11 上完整实测过。macOS 和 Linux 属于实验性支持，代码里已经写了 POSIX 进程组清理、信号转发和常见 `claude` 安装路径查找，但还没在这两个系统上做过端到端实测。
 
-面板界面和 `ccb.py` 的终端提示目前都是中文。技能本身支持中英文触发，汇报摘要也能同时识别 `摘要:` 和 `Summary:`。因为附给工人的协作规则是中文写的，如果任务说明或你本机的 Claude Code 设置没有另作要求，工人通常会用中文回复。
+侧栏面板支持简体中文和英文，默认跟随系统语言，也可以随时在设置页切换，切换后立即生效，不用刷新页面。语言设置保存在 `~/.agy-cc/config.json` 里。`ccb.py` 的终端提示目前仍是中文。技能本身支持中英文触发，汇报摘要也能同时识别 `摘要:` 和 `Summary:`。因为附给工人的协作规则是中文写的，如果任务说明或你本机的 Claude Code 设置没有另作要求，工人通常会用中文回复。
 
 ## 本地数据与隐私
 

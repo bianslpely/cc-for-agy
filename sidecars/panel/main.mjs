@@ -22,8 +22,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const VERSION = (() => {
   try {
     const v = JSON.parse(readFileSync(resolve(HERE, '..', '..', 'plugin.json'), 'utf-8')).version;
-    return typeof v === 'string' && v ? v : '1.2.0';
-  } catch { return '1.2.0'; }
+    return typeof v === 'string' && v ? v : '1.3.0';
+  } catch { return '1.3.0'; }
 })();
 // 协作技能的位置：环境变量 > 本插件自带的技能 > 旧技能名 / 旧安装位置（兼容）
 const SKILL_MAIN = resolve(HERE, '..', '..', 'skills', 'cc-for-agy');
@@ -43,7 +43,9 @@ const MODELS_FILE = process.env.CCB_MODELS || join(HOME_DIR, 'models.json');
 const USAGE_FILE = process.env.CCB_USAGE || join(HOME_DIR, 'usage.json');
 const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR ? resolve(process.env.CLAUDE_CONFIG_DIR) : join(homedir(), '.claude');
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
-const BUILTIN = { effort: 'high', model: null };
+// 界面语言：auto = 跟随系统语言（默认，配置里不写 lang）
+const LANGS = ['auto', 'zh-CN', 'en'];
+const BUILTIN = { effort: 'high', model: null, lang: 'auto' };
 const MAX_PARALLEL = 3;
 const RUNNING = new Set(['starting', 'running']);
 const TEAM_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
@@ -164,8 +166,17 @@ function loadDefaults() {
   if (cfg && typeof cfg === 'object') {
     if (EFFORTS.includes(cfg.effort)) d.effort = cfg.effort;
     if ('model' in cfg && (cfg.model === null || typeof cfg.model === 'string')) d.model = cfg.model || null;
+    const lang = normLang(cfg.lang);
+    if (lang) d.lang = lang;
   }
   return d;
+}
+/** 'zh' / 'zh-CN' → 'zh-CN'，'en' → 'en'，'auto' → 'auto'，其它 → null */
+function normLang(v) {
+  if (typeof v !== 'string') return null;
+  const s = v.trim();
+  if (s === 'zh' || s === 'zh-CN') return 'zh-CN';
+  return LANGS.includes(s) ? s : null;
 }
 function writeJsonAtomic(p, obj) {
   mkdirSync(dirname(p), { recursive: true });
@@ -653,7 +664,7 @@ function condense(ev) {
     if (st === 'thinking_tokens') return [{ k: 'thinking', ts, tokens: Number(ev.estimated_tokens) || 0 }];
     if (st === 'api_retry') return [{ k: 'retry', ts, attempt: num(ev.attempt), maxRetries: num(ev.max_retries), error: str(ev.error), status: num(ev.error_status), delayMs: num(ev.retry_delay_ms) }];
     if (st === 'permission_denied') return [{ k: 'denied', ts, tool: str(ev.tool_name), toolUseId: str(ev.tool_use_id), reason: str(ev.decision_reason_type), message: clip(str(ev.message), 600) }];
-    if (st === 'compact_boundary') return [{ k: 'note', ts, text: '上下文已压缩' }];
+    if (st === 'compact_boundary') return [{ k: 'note', ts, code: 'compacted', text: '上下文已压缩' }];
     return [];
   }
   if (t === 'assistant') {
@@ -725,8 +736,9 @@ function readEvents(rdir, offset) {
       // 这一块里没有换行：如果后面还有数据，说明这一行超过了块大小（例如读了图片的 base64），跳过它
       const nl = len < size - off ? findNewline(fd, off + len, size) : -1;
       if (nl < 0) return { offset: off, size, items: [], more: false, reset }; // 最后一行还没写完，等下次
+      const mb = Math.max(1, Math.round((nl + 1 - off) / 1024 / 1024));
       return { offset: nl + 1, size, more: nl + 1 < size, reset,
-        items: [{ k: 'raw', ts: null, text: `（一条约 ${Math.max(1, Math.round((nl + 1 - off) / 1024 / 1024))} MB 的超大事件已省略，可在事件日志里查看）` }] };
+        items: [{ k: 'raw', ts: null, code: 'big_event', mb, text: `（一条约 ${mb} MB 的超大事件已省略，可在事件日志里查看）` }] };
     }
   } finally { closeSync(fd); }
   const chunk = buf.subarray(0, lastNl + 1).toString('utf-8');
@@ -851,6 +863,7 @@ const STATIC = {
   '/app.js': ['app.js', 'application/javascript; charset=utf-8'],
   '/styles.css': ['styles.css', 'text/css; charset=utf-8'],
   '/md.js': ['md.js', 'application/javascript; charset=utf-8'],
+  '/i18n.js': ['i18n.js', 'application/javascript; charset=utf-8'],
   '/logo.svg': ['logo.svg', 'image/svg+xml'],
 };
 for (const [route, [file, type]] of Object.entries(STATIC)) {
@@ -876,6 +889,7 @@ app.api('/api/info', () => ({
   projectsFile: PROJECTS_FILE,
   conversationId: app.config.conversationId || null,
   efforts: EFFORTS,
+  langs: LANGS,
   builtin: BUILTIN,
   maxParallel: MAX_PARALLEL,
 }), 'GET');
@@ -911,7 +925,7 @@ function frontBuild() {
     const st = statSafe(join(HERE, f));
     return st ? `${f}:${st.size}:${Math.round(st.mtimeMs)}` : f;
   }).join('|')).digest('hex').slice(0, 10);
-  return { css: sig(['styles.css']), js: sig(['index.html', 'app.js', 'md.js']) };
+  return { css: sig(['styles.css']), js: sig(['index.html', 'i18n.js', 'app.js', 'md.js']) };
 }
 
 app.api('/api/state', (q) => {
@@ -1022,7 +1036,7 @@ app.api('/api/events', (q) => {
   return { ...res, state: runState(meta) };
 }, 'GET');
 
-app.api('/api/config', () => ({ defaults: loadDefaults(), builtin: BUILTIN, efforts: EFFORTS, file: CONFIG_FILE }), 'GET');
+app.api('/api/config', () => ({ defaults: loadDefaults(), builtin: BUILTIN, efforts: EFFORTS, langs: LANGS, file: CONFIG_FILE }), 'GET');
 
 app.api('/api/models', async (q) => loadModels(q.refresh === '1' || q.refresh === 'true'), 'GET');
 
@@ -1041,7 +1055,7 @@ app.api('/api/config', (data) => {
   let cfg = readJson(CONFIG_FILE, {});
   if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) cfg = {};
   if (data.reset) {
-    // 只重置思考强度和模型；ccb.py doctor 记录的 python 等其它字段保留
+    // 只重置思考强度和模型；ccb.py doctor 记录的 python、界面语言 lang 等其它字段保留
     delete cfg.effort;
     delete cfg.model;
     writeJsonAtomic(CONFIG_FILE, cfg);
@@ -1055,6 +1069,14 @@ app.api('/api/config', (data) => {
     const m = data.model == null ? '' : String(data.model).trim();
     if (m && !/^[A-Za-z0-9._\-[\]]{1,80}$/.test(m)) return badRequest('模型名只能包含字母、数字和 . _ - [ ]');
     cfg.model = m && m.toLowerCase() !== 'default' ? m : null;
+  }
+  if ('lang' in data) {
+    // 空 / null / auto：删掉 lang，回到跟随系统语言
+    const raw = data.lang == null ? '' : String(data.lang).trim();
+    const lang = raw ? normLang(raw) : 'auto';
+    if (!lang) return badRequest(`lang 只能是 ${LANGS.join(' / ')}`);
+    if (lang === 'auto') delete cfg.lang;
+    else cfg.lang = lang;
   }
   writeJsonAtomic(CONFIG_FILE, cfg);
   return { ok: true, defaults: loadDefaults() };

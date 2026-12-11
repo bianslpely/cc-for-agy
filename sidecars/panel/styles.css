@@ -305,6 +305,10 @@ details.fold > .code { margin-top: 8px; }
 .bars i.on { background: var(--cc-faint); }
 .effort button[aria-checked="true"] .bars i.on { background: var(--cc-fg); }
 .effort-name { font: 600 var(--cc-xs) var(--cc-mono); }
+/* 界面语言：与思考强度同款的分段单选条，三段、只有文字 */
+.effort.lang { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.effort.lang button { padding: 9px 4px; }
+.lang-name { font-size: var(--cc-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .hint { margin: 10px 0 0; font-size: var(--cc-sm); color: var(--cc-muted); }
 .hint .note { color: var(--cc-warn); }
 .src { margin: 10px 0 0; font-size: var(--cc-xs); color: var(--cc-faint); }

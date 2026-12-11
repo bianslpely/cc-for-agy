@@ -1,6 +1,6 @@
 # Claude Code 协作面板 — 接口约定
 
-后端：`main.mjs`（Antigravity sidecar，`sidecar_sdk`）。前端：`index.html` + `app.js` + `md.js` + `styles.css`。
+后端：`main.mjs`（Antigravity sidecar，`sidecar_sdk`）。前端：`index.html` + `md.js` + `i18n.js`（界面文案词典，zh-CN / en）+ `app.js` + `styles.css`。
 数据来自 `cc-for-agy` 技能的 `ccb.py`（`skills/cc-for-agy/scripts/ccb.py`）在项目根目录下写的 `.agy-cc/`。
 
 - GET 请求不需要令牌；POST 必须带 `X-Sidecar-Token`。在宿主里用 `window.sidecar.fetch`，它会自动带上令牌；单独运行时 `preload.js` 从 URL 的 `?token=` 读取令牌。
@@ -8,7 +8,7 @@
 - 时间：`*Ts` / `ts` 是 Unix 秒（浮点）；`*At` 是本地时间 ISO 字符串（无时区）；`elapsedS` 是秒。
 
 ## GET /api/info
-`{build:{css,js}, version, skillDir, ccbExists, configFile, projectsFile, conversationId, efforts:[...], builtin:{effort,model}, maxParallel}`
+`{build:{css,js}, version, skillDir, ccbExists, configFile, projectsFile, conversationId, efforts:[...], langs:['auto','zh-CN','en'], builtin:{effort,model,lang}, maxParallel}`
 
 ## GET /api/follow?conversation=C&workspaces=<JSON 数组字符串>
 面板「跟随当前对话」用。`conversation` 取 `window.sidecar.conversationId`。
@@ -31,7 +31,7 @@ Claude Code 账号可选的模型，来自 `ccb.py models --json`（向 Claude C
 ```
 {project, projectName, maxParallel, etag, now,
  running:[{team, name, runId}],
- config:{effort, model|null},                 // 当前生效的用户级默认值
+ config:{effort, model|null, lang:'auto'|'zh-CN'|'en'},   // 当前生效的用户级默认值
  rateLimit:null | {status, type, resetsAt, windows:[{window:'five_hour', utilization:0..1, resetsAt, status}], ts},
  quota:{session:null|{pct, resetsTs, resetsText, ts, source:'usage'|'run'},   // 5 小时窗口，取两个来源里较新的
         weeks:[{label, pct, resetsTs, resetsText}], fetchedTs, status, refreshing, error},
@@ -86,20 +86,25 @@ RunSummary：
 | `denied` | tool, toolUseId, reason, message | 权限拒绝 |
 | `retry` | attempt, maxRetries, error, status, delayMs | API 重试 |
 | `limit` | status, type, resetsAt | 触发额度限制 |
-| `note` | text | 其他提示 |
+| `note` | text, code? | 其他提示；`code:'compacted'` 表示上下文已压缩，前端按界面语言显示 |
 | `final` | subtype, isError, turns, costUsd, durationMs, apiMs, stopReason, usage, denials[] | 本次调用结束 |
-| `raw` | text | 无法解析的行 |
+| `raw` | text, code?, mb? | 无法解析的行；`code:'big_event'` 表示跳过了一条约 `mb` MB 的超大事件 |
 
 常见工具 `input` 的字段：Read/Edit/Write 用 `file_path`（Edit 另有 `old_string`/`new_string`，Write 另有 `content`）；Bash 用 `command`、`description`；Grep 用 `pattern`、`path`；Glob 用 `pattern`；WebSearch 用 `query`；WebFetch 用 `url`、`prompt`；TodoWrite 用 `todos[]`；Agent/Task 用 `description`、`prompt`。
 
 ## GET /api/config
-`{defaults:{effort,model}, builtin, efforts, file}`
+`{defaults:{effort,model,lang}, builtin, efforts, langs, file}`
 
-`file` 即用户级配置 `~/.agy-cc/config.json`（可用环境变量 `CCB_CONFIG` 覆盖），与 `ccb.py config` 共用。除 `effort`、`model` 外，它还可能有可选的 `python` 字段：由 `ccb.py doctor` 自动写入当前解释器的绝对路径，面板调用 `ccb.py`（如停止工人、查询模型和额度）时据此定位 Python。查找顺序：环境变量 `CCB_PYTHON` → `config.json` 的 `python` → `python` → `python3` → `py -3`；在找到可用解释器之前，每次调用都会重新读取配置，运行 `doctor` 后无需重启面板。
+`file` 即用户级配置 `~/.agy-cc/config.json`（可用环境变量 `CCB_CONFIG` 覆盖），与 `ccb.py config` 共用。
+
+`lang` 是面板的界面语言：`'auto'`（默认，跟随系统语言；配置文件里不写 `lang` 字段）、`'zh-CN'` 或 `'en'`。配置文件里写 `'zh'` 也按 `'zh-CN'` 处理，非法值按 `'auto'` 处理。面板每次启动端口都会变，`localStorage` 不能跨次保留，所以语言设置存在这个文件里。
+
+除 `effort`、`model`、`lang` 外，它还可能有可选的 `python` 字段：由 `ccb.py doctor` 自动写入当前解释器的绝对路径，面板调用 `ccb.py`（如停止工人、查询模型和额度）时据此定位 Python。查找顺序：环境变量 `CCB_PYTHON` → `config.json` 的 `python` → `python` → `python3` → `py -3`；在找到可用解释器之前，每次调用都会重新读取配置，运行 `doctor` 后无需重启面板。
 
 ## POST /api/config
-请求体：`{effort?:'low'|'medium'|'high'|'xhigh'|'max', model?:string|null|'default'}` 或 `{reset:true}`。model 传空、null 或 `default` 都表示「不指定，沿用 Claude Code 自己的设置」。
-`reset` 只清除 `effort` 和 `model`，保留 `python` 等其它字段。返回 `{ok:true, defaults}`，出错时 HTTP 400 `{error}`。
+请求体：`{effort?:'low'|'medium'|'high'|'xhigh'|'max', model?:string|null|'default', lang?:'auto'|'zh-CN'|'zh'|'en'|null}` 或 `{reset:true}`。model 传空、null 或 `default` 都表示「不指定，沿用 Claude Code 自己的设置」。
+`lang` 传空、null 或 `auto` 时删除配置里的 `lang`（回到跟随系统语言）；`zh` / `zh-CN` 存为 `zh-CN`，`en` 存为 `en`；其它值返回 HTTP 400。
+`reset` 只清除 `effort` 和 `model`，保留 `python`、`lang` 等其它字段。返回 `{ok:true, defaults}`，出错时 HTTP 400 `{error}`。
 
 ## POST /api/usage
 请求体：`{force?:bool}`。在后台运行 `ccb.py usage`（约 25 秒，不消耗额度），立即返回 `{ok:true, refreshing:true}`；结果出现在之后 `/api/state` 的 `quota` 里。
@@ -116,6 +121,7 @@ RunSummary：
 - 主题：宿主把 CSS 变量（`--background --foreground --card --primary --primary-foreground --muted --muted-foreground --border --secondary --error --placeholder` 等）写到 `:root`，页面只用这些变量，加上本地的后备值。
 
 ## 前端深链参数
-`/?tab=members|board|runs|settings`、`&team=<团队>`、`&run=<runId>`（直接打开某次运行的详情）、`&sub=timeline|prompt|result|meta`、`&project=<绝对路径>`（固定项目）、`&theme=dark`（单独打开页面时强制暗色）、`&conversationId=<对话>`（单独打开时模拟所在对话）。
+`/?tab=members|board|runs|settings`、`&team=<团队>`、`&run=<runId>`（直接打开某次运行的详情）、`&sub=timeline|prompt|result|meta`、`&project=<绝对路径>`（固定项目）、`&theme=dark`（单独打开页面时强制暗色）、`&conversationId=<对话>`（单独打开时模拟所在对话）、`&lang=en|zh-CN|auto`（临时指定界面语言，只影响当前页面，不写入配置；`auto` 等于不传）。
+界面语言的优先级：URL 参数 `lang` > 配置里的 `lang` > 系统语言（`navigator.languages` / `navigator.language` 以 `zh` 开头时用简体中文，否则用英文）。在设置页切换语言会立即重绘并写入配置。
 带 `project` 或 `team` 时不跟随对话；否则默认跟随，手动切换只在本次打开期间有效，宿主推送新的工作区后恢复跟随。
 在宿主里，查询串优先从 `window.__ANTIGRAVITY_SIDECAR_SEARCH__` 读取。

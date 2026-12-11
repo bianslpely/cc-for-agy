@@ -30,7 +30,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 IS_WIN = os.name == "nt"
 NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 TEAM_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
@@ -1336,7 +1336,7 @@ def cmd_config(a) -> None:
         cfg["model"] = None if a.model.lower() == "default" else a.model
         changed = True
     if a.reset:
-        # 只重置思考强度和模型；doctor 记录的 python 等其它字段保留
+        # 只重置思考强度和模型；doctor 记录的 python、面板的界面语言 lang 等其它字段保留
         for k in BUILTIN_DEFAULTS:
             cfg.pop(k, None)
         changed = True

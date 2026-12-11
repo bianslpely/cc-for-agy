@@ -18,7 +18,7 @@ Antigravity stays in charge of talking to you, inspecting diffs, and running fin
 
 Briefs and reports land on a per-team message board where earlier entries can be cited as `#seq` and attached with `--cite`. Workers take one of four roles, `author`, `reviewer`, `researcher`, or `advisor`, paired with four permission modes: `auto`, `edit`, `read`, and `full`. Read-only roles default to `read`, while `full` requires your explicit approval in chat. Every run finishes with a `STATUS` line set to `done`, `checkpoint`, `blocked`, or `failed`, so anything ambiguous or risky stops and comes back to you as `blocked`. When you want isolation inside a git repo, `--worktree` puts a worker in its own worktree, `land` brings its changes back as uncommitted edits without creating a commit, and `cleanup` removes the temporary worktree.
 
-Inside Antigravity, the sidebar panel follows whichever conversation you have open. It displays active workers, the tool each one is calling right now, thinking token counts, full run timelines, briefs and final reports, live cost estimates marked with `≈`, and your 5-hour quota window with its reset time. From the same panel you can stop a running worker or change the default model and reasoning effort.
+Inside Antigravity, the sidebar panel follows whichever conversation you have open. It displays active workers, the tool each one is calling right now, thinking token counts, full run timelines, briefs and final reports, live cost estimates marked with `≈`, and your 5-hour quota window with its reset time. From the same panel you can stop a running worker, change the default model and reasoning effort, or switch the interface language.
 
 ## Screenshots
 
@@ -27,26 +27,26 @@ Sample views rendered with synthetic project data in the light theme. The panel 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/panel-members.png" alt="Sidebar panel members view" />
+      <img src="assets/en/panel-members.png" alt="Sidebar panel members view" />
       <br />
       Members, live thinking tokens, cost estimate, and quota
     </td>
     <td align="center" width="50%">
-      <img src="assets/panel-timeline.png" alt="Sidebar panel run timeline view" />
+      <img src="assets/en/panel-timeline.png" alt="Sidebar panel run timeline view" />
       <br />
       Per-run tool timeline and token breakdown
     </td>
   </tr>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/panel-board.png" alt="Sidebar panel message board view" />
+      <img src="assets/en/panel-board.png" alt="Sidebar panel message board view" />
       <br />
       Team message board with #seq citations
     </td>
     <td align="center" width="50%">
-      <img src="assets/panel-settings.png" alt="Sidebar panel settings view" />
+      <img src="assets/en/panel-settings.png" alt="Sidebar panel settings view" />
       <br />
-      Default effort and model picker
+      Default effort, model picker, and interface language
     </td>
   </tr>
 </table>
@@ -150,13 +150,13 @@ cd "$env:USERPROFILE\.gemini\config\plugins\cc-for-agy"
 node .\sidecars\panel\standalone.mjs 47800
 ```
 
-Open the URL printed in the terminal. You can append `&theme=dark`, `&tab=board`, `&run=<run-id>`, `&project=<absolute path>`, or `&conversationId=<id>` while testing. Host-only actions like sending a message to the coordinator or opening a file in Antigravity are unavailable outside the app. The HTTP endpoints are documented in [sidecars/panel/API.md](sidecars/panel/API.md).
+Open the URL printed in the terminal. You can append `&theme=dark`, `&tab=board`, `&run=<run-id>`, `&project=<absolute path>`, `&conversationId=<id>`, or `&lang=en` and `&lang=zh-CN` while testing. The `lang` parameter only affects the page you open and leaves the saved language setting alone. Host-only actions like sending a message to the coordinator or opening a file in Antigravity are unavailable outside the app. The HTTP endpoints are documented in [sidecars/panel/API.md](sidecars/panel/API.md).
 
 ## Platforms and language
 
 This plugin has been tested on Windows 11. macOS and Linux support is experimental: the code includes POSIX handling for process groups, signals, and common `claude` install locations, though it has not been tested end to end on either system yet.
 
-The sidebar UI and `ccb.py` terminal output are currently in Chinese. The skill activates on both English and Chinese prompts, and worker reports recognize both `Summary:` and `摘要:`. Because the appended collaboration rules are written in Chinese, workers may answer in Chinese unless your brief or local Claude Code settings ask for English.
+The sidebar panel speaks English and Simplified Chinese. It follows your system language by default, and you can switch it at any time under Settings, where the change applies right away without a reload. The choice is saved in `~/.agy-cc/config.json`. `ccb.py` terminal output is still in Chinese. The skill activates on both English and Chinese prompts, and worker reports recognize both `Summary:` and `摘要:`. Because the appended collaboration rules are written in Chinese, workers may answer in Chinese unless your brief or local Claude Code settings ask for English.
 
 ## Local files and privacy
 
