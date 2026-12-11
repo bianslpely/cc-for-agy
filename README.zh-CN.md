@@ -22,7 +22,7 @@ Antigravity 负责跟你沟通、看 diff、跑最终验证，Claude Code 则按
 
 ## 面板截图
 
-下面四张图使用虚构示例项目渲染。面板会自动跟随 Antigravity 的暗色和亮色主题。
+下面四张图使用虚构示例项目在亮色主题下渲染。面板会跟着 Antigravity 自动切换亮色和暗色。
 
 <table>
   <tr>
@@ -44,9 +44,9 @@ Antigravity 负责跟你沟通、看 diff、跑最终验证，Claude Code 则按
       团队留言板与 #编号 引用
     </td>
     <td align="center" width="50%">
-      <img src="assets/panel-settings.png" alt="亮色主题下的设置视图" />
+      <img src="assets/panel-settings.png" alt="设置视图" />
       <br />
-      亮色主题下的默认思考强度与模型选择
+      默认思考强度与模型选择
     </td>
   </tr>
 </table>

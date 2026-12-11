@@ -22,7 +22,7 @@ Inside Antigravity, the sidebar panel follows whichever conversation you have op
 
 ## Screenshots
 
-Sample views rendered with synthetic project data. The panel picks up Antigravity's dark and light themes automatically.
+Sample views rendered with synthetic project data in the light theme. The panel switches between light and dark along with Antigravity.
 
 <table>
   <tr>
@@ -44,9 +44,9 @@ Sample views rendered with synthetic project data. The panel picks up Antigravit
       Team message board with #seq citations
     </td>
     <td align="center" width="50%">
-      <img src="assets/panel-settings.png" alt="Sidebar panel settings view in light theme" />
+      <img src="assets/panel-settings.png" alt="Sidebar panel settings view" />
       <br />
-      Default effort and model picker in light theme
+      Default effort and model picker
     </td>
   </tr>
 </table>
